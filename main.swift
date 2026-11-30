@@ -146,9 +146,9 @@ func makePanel(_ title: String, _ detail: String, color: NSColor, scale: Double,
 
 // MARK: - Live view
 
-/// Mirrored camera picture with the face box (what the verdict uses) and landmarks on top.
+/// Mirrored camera picture with the silhouette, face points, shoulder line and hands on top.
 final class LiveView: NSView {
-    private let person = CALayer(), boxLayer = CAShapeLayer(), dots = CAShapeLayer(), hands = CAShapeLayer()
+    private let person = CALayer(), lineLayer = CAShapeLayer(), dots = CAShapeLayer(), hands = CAShapeLayer()
     static let size = NSSize(width: 144, height: 108)
     var preview: AVCaptureVideoPreviewLayer?
 
@@ -165,10 +165,10 @@ final class LiveView: NSView {
         }
         person.transform = CATransform3DMakeScale(-1, 1, 1)   // mirrored, like the picture
         layer?.addSublayer(person)
-        boxLayer.fillColor = nil
-        boxLayer.lineWidth = 1.5
+        lineLayer.fillColor = nil
+        lineLayer.lineWidth = 1.5
         hands.fillColor = NSColor.systemBlue.cgColor
-        [boxLayer, dots, hands].forEach { layer?.addSublayer($0) }
+        [lineLayer, dots, hands].forEach { layer?.addSublayer($0) }
         show(nil, aspect: 4 / 3, slouching: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -176,7 +176,7 @@ final class LiveView: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        ([preview, boxLayer, dots, hands] as [CALayer?]).forEach { $0?.frame = bounds }
+        ([preview, lineLayer, dots, hands] as [CALayer?]).forEach { $0?.frame = bounds }
         CATransaction.commit()
     }
 
@@ -221,11 +221,8 @@ final class LiveView: NSView {
         let bottomLeft = mirrored(CGPoint(x: 1, y: 0), aspect: aspect, in: bounds.size)
         let topRight = mirrored(CGPoint(x: 0, y: 1), aspect: aspect, in: bounds.size)
         let fill = s?.silhouette?.image(red: verdict.redComponent, green: verdict.greenComponent, blue: verdict.blueComponent, alpha: 0.4)
-        let box = CGMutablePath(), points = CGMutablePath(), joints = CGMutablePath()
+        let line = CGMutablePath(), points = CGMutablePath(), joints = CGMutablePath()
         if let s {
-            let a = mirrored(CGPoint(x: s.box.minX, y: s.box.minY), aspect: aspect, in: bounds.size)
-            let b = mirrored(CGPoint(x: s.box.maxX, y: s.box.maxY), aspect: aspect, in: bounds.size)
-            box.addRect(CGRect(x: min(a.x, b.x), y: a.y, width: abs(a.x - b.x), height: b.y - a.y))
             func dot(_ p: CGPoint, _ r: CGFloat, in points: CGMutablePath) {
                 let c = mirrored(p, aspect: aspect, in: bounds.size)
                 points.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
@@ -235,17 +232,17 @@ final class LiveView: NSView {
             s.shoulders.forEach { dot($0, r * 3, in: points) }
             s.hands.forEach { dot($0, r * 1.5, in: joints) }
             if s.shoulders.count == 2 {
-                box.addLines(between: s.shoulders.map { mirrored($0, aspect: aspect, in: bounds.size) })
+                line.addLines(between: s.shoulders.map { mirrored($0, aspect: aspect, in: bounds.size) })
             }
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         person.frame = CGRect(x: bottomLeft.x, y: bottomLeft.y, width: topRight.x - bottomLeft.x, height: topRight.y - bottomLeft.y)
         person.contents = fill
-        boxLayer.path = box
+        lineLayer.path = line
         dots.path = points
         hands.path = joints
-        boxLayer.strokeColor = color
+        lineLayer.strokeColor = color
         dots.fillColor = color
         CATransaction.commit()
     }

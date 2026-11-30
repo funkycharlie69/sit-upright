@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-30, v1.9
+- Live view: removed the square around the face. Silhouette, face points, shoulder line and hands stay. Detection is unchanged.
+
 ## 2026-11-30, v1.8
 - New icon: a bust with an arrow going up. The detection corners looked like surveillance.
 
