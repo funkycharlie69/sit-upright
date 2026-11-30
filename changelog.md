@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-11-30, v2.5
+## 2026-11-30, v2.5 (first GitHub release)
 - Setting "Stay on during calls (tiny popup)", off by default: camera and live view stay, slouching shows the tiny popup. No questions or training. The live view asks macOS to stay out of recordings during a call.
 
 ## 2026-11-30, v2.4

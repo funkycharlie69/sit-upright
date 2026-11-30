@@ -31,7 +31,7 @@ Everything happens on your Mac. The app looks at the camera live, checks if you 
 
 Needs macOS 15 or later, on Apple Silicon or Intel.
 
-1. Download `Sit-Upright.zip` from the releases page, unzip it and move the app to Applications.
+1. Download `Sit-Upright.zip` from the [releases page](https://github.com/funkycharlie69/sit-upright/releases/latest), unzip it and move the app to Applications.
 2. Open it. If macOS blocks it, go to System Settings > Privacy & Security and click Open Anyway.
 3. Allow the camera, then follow the 5-round training.
 
