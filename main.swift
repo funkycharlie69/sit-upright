@@ -246,8 +246,9 @@ final class LiveView: NSView {
         }
     }
 
-    func show(_ s: Sighting?, aspect: CGFloat, slouching: Bool?) {
-        let verdict = (slouching.map { $0 ? NSColor.systemRed : .systemGreen } ?? .systemGray).usingColorSpace(.deviceRGB)!
+    /// Green upright, orange a little slouched (silent), red a big slouch.
+    func show(_ s: Sighting?, aspect: CGFloat, slouching: Bool?, big: Bool = true) {
+        let verdict = (slouching.map { !$0 ? NSColor.systemGreen : big ? .systemRed : .systemOrange } ?? .systemGray).usingColorSpace(.deviceRGB)!
         let color = verdict.cgColor
         let bottomLeft = mirrored(CGPoint(x: 1, y: 0), aspect: aspect, in: bounds.size)
         let topRight = mirrored(CGPoint(x: 0, y: 1), aspect: aspect, in: bounds.size)
@@ -394,7 +395,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let s { recent.append((uptime(), s.posture)) }
         tick()
         // Last second only, so the colour reacts right away.
-        (livePanel?.contentView as? LiveView)?.show(s, aspect: aspect, slouching: current(1).flatMap { learner.isSlouching($0) })
+        (livePanel?.contentView as? LiveView)?.show(s, aspect: aspect, slouching: current(1).flatMap { learner.isSlouching($0) },
+                                                      big: current(1).flatMap { learner.amount($0) }.map { Nagger.isBig($0, already: nagger.visible) } ?? false)
     }
     private func current(_ seconds: Double) -> Posture? {
         let t = uptime()
@@ -405,23 +407,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let now = uptime()
         recent.removeAll { now - $0.t > 7 }
         let posture = current(nagger.visible ? 1.5 : 6) ?? current(6)
-        let slouching = posture.flatMap { learner.isSlouching($0) }
+        let slouching = posture.flatMap { learner.isSlouching($0) }, amount = posture.flatMap { learner.amount($0) }
+        let big = amount.map { Nagger.isBig($0, already: nagger.visible) } ?? false
 
         if choicePanel != nil, now >= choiceUntil || paused || locked || asleep { closeChoice() }   // ignored: asked again next time
         if introPanel != nil {
-            nagger.update(slouching: nil, now: now)
+            nagger.update(nil, now: now)
             if !running { stopTraining(); offeredTraining = false }
         } else if trainer != nil {
-            nagger.update(slouching: nil, now: now)
+            nagger.update(nil, now: now)
             if running { trainStep(now) } else { stopTraining() }
         } else if askPanel != nil {
             // Ignored question: give up after a minute.
             if !running || (posture == nil && now - askedAt > 20) || now - askedAt > 60 {
                 closeAsk()
             }
-            nagger.update(slouching: nil, now: now)
+            nagger.update(nil, now: now)
         } else {
-            nagger.update(slouching: running ? slouching : nil, now: now)
+            nagger.update(running ? amount : nil, now: now)
             // Never asks by itself. Only the training is offered, once per launch, until a slouch is learned.
             if running, !busy, choicePanel == nil, posture != nil, !nagger.visible, !offeredTraining,
                !learner.slouched.contains(where: { $0.neck != nil }) { showIntro() }
@@ -438,7 +441,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else if busy, tiny != true { setStatus("Paused: \(quiet.label!)", "pause.circle") }
         else if posture == nil { setStatus("Can't see you", "person.slash") }
         else if slouching == nil { setStatus("Not trained yet, see the menu", "questionmark.circle") }
-        else if slouching! { setStatus("Slouching", "exclamationmark.triangle.fill") }
+        else if big { setStatus("Slouching", "exclamationmark.triangle.fill") }
+        else if slouching! { setStatus("Slouching a little", "chair.fill") }
         else { setStatus("Upright", "chair.fill") }
     }
     private func setStatus(_ text: String, _ symbol: String) {
@@ -523,7 +527,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func ask() {
         guard askPanel == nil, trainer == nil, introPanel == nil, !busy else { return }
-        nagger.update(slouching: nil, now: uptime())
+        nagger.update(nil, now: uptime())
         showNag(false)
         beforeAsking = current(6)
         askedAt = uptime()

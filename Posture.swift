@@ -169,8 +169,11 @@ struct Learner: Codable {
             slouched = Array((slouched + [p]).suffix(Self.limit))
         }
     }
-    /// nil until at least one upright example exists.
-    func isSlouching(_ p: Posture) -> Bool? {
+    /// nil until at least one upright example exists. A little slouch counts here, and stays silent.
+    func isSlouching(_ p: Posture) -> Bool? { compare(p).map { $0.down < $0.up || $0.drift > 1 } }
+    /// How far from the closest upright example. The popup needs a big one: see Nagger.
+    func amount(_ p: Posture) -> Double? { compare(p)?.drift }
+    private func compare(_ p: Posture) -> (up: Double, down: Double, drift: Double)? {
         // Shoulders visible: compare with examples that have them too, once there are some.
         let both = p.neck != nil && upright.contains { $0.neck != nil }
         let upright = both ? upright.filter { $0.neck != nil } : upright
@@ -178,7 +181,7 @@ struct Learner: Codable {
         guard let up = upright.map({ $0.distance(to: p) }).min(),
               let drift = upright.map({ $0.slouch(to: p) }).min() else { return nil }
         let down = slouched.map { $0.distance(to: p) }.min() ?? .infinity
-        return down < up || drift > 1
+        return (up, down, drift)
     }
 }
 
@@ -187,24 +190,30 @@ struct Nagger {
     /// The posture judged is the median of the last 6 s, which turns about 3 s late: about 20 s in all.
     static let wait = 17.0
     private(set) var visible = false
-    private var badSince: Double?, goodSince: Double?, snoozedUntil = 0.0
+    private var badSince: Double?, goodSince: Double?, restUntil = 0.0
+    /// Better to miss a small slouch than to bother someone for nothing. In a slouch: until it drops below `low`.
+    static let big = 2.0, low = 1.5
+    /// Seconds between two popups: after one closes by itself, and after Close.
+    static let rest = 300.0, closed = 600.0
+    static func isBig(_ amount: Double, already: Bool) -> Bool { amount > (already ? low : big) }
 
-    /// slouching == nil: nobody in view, or nothing learned yet.
-    mutating func update(slouching: Bool?, now: Double) {
-        guard let slouching else { visible = false; badSince = nil; goodSince = nil; return }
-        if slouching {
+    /// amount == nil: nobody in view, or nothing learned yet.
+    mutating func update(_ amount: Double?, now: Double) {
+        guard let amount else { hide(now); badSince = nil; goodSince = nil; return }
+        if Self.isBig(amount, already: badSince != nil || visible) {
             goodSince = nil
             badSince = badSince ?? now
-            if now - badSince! >= Self.wait, now >= snoozedUntil { visible = true }
+            if now - badSince! >= Self.wait, now >= restUntil { visible = true }
         } else {
             badSince = nil
             goodSince = goodSince ?? now
-            if now - goodSince! >= 1 { visible = false }
-            if now - goodSince! >= 5 { snoozedUntil = 0 }
+            if now - goodSince! >= 1 { hide(now) }
         }
     }
-    /// Closed by hand: quiet for 10 minutes, or until the next slouch after sitting upright.
-    mutating func close(now: Double) { visible = false; badSince = nil; snoozedUntil = now + 600 }
+    private mutating func hide(_ now: Double) {
+        if visible { visible = false; restUntil = now + Self.rest }
+    }
+    mutating func close(now: Double) { visible = false; badSince = nil; restUntil = now + Self.closed }
 }
 
 /// Guided training: alternates upright and slouched poses and captures each without a click.

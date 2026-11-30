@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30, v2.2
+- Popup only for a big slouch (amount above 2, ends below 1.5), at least 5 minutes between popups, 10 after Close. Sitting up no longer cancels that gap. Small slouches: orange in the live view, no popup.
+- On the 18 slouched poses with shoulders learned so far: 14 still open it, the 4 mildest do not. Simulated poses 30% of the way from upright to a slouch: 11% counted before, 0% now; halfway 62%, 5% now.
+
 ## 2026-11-30, v2.1
 - No more scheduled questions (was every 5 or 30 minutes). It learns from the training, the popup's "I am upright, learn this" and "Ask me now" in the menu. The training is offered once per launch until a slouch is learned.
 

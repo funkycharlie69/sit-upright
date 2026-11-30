@@ -20,11 +20,11 @@ Everything happens on your Mac. The app looks at the camera live, checks if you 
 
 ## What it does
 
-- **Popup:** opens after about 20 seconds of slouching without a break, so moving around doesn't set it off, closes about 1 second after you sit up. Close it by hand and it stays quiet for 10 minutes, or until you sit up and slouch again.
+- **Popup:** only for a big slouch, held for about 20 seconds without a break. It closes about 1 second after you sit up. There are at least 5 minutes between two popups, or 10 if you click Close. Small slouches never open it.
 - **Calls and videos:** it turns its camera off and hides everything during a call or a video, and comes back 5 seconds after. A call means another app is using the microphone; a video means an app plays sound and keeps the screen on. It reads that from two lists macOS keeps, without any permission, and never listens. If you prefer, choose a tiny popup in the menu: it's left out when you share one window or one app, but others could see it if you share your whole screen.
 - **Training:** on first start, 5 slow rounds of one upright and one slouched pose: 7 seconds to read and move, then 4 to hold. The menu has a quicker version with 10 rounds. The app captures the poses without a click.
 - **Teaching it more:** it never asks you anything by itself after the training. If the popup is wrong, click "I am upright, learn this". "Ask me now" in the menu teaches it your current posture.
-- **Live view:** a small resizable window with your outline in green or red, and your hands in blue.
+- **Live view:** a small resizable window with your outline in green, orange (slouching a little, no popup) or red, and your hands in blue.
 
 ## Install
 
@@ -47,9 +47,9 @@ This runs the tests, builds the universal app and installs it in `~/Applications
 1. Vision finds your face, your outline and up to two hands.
 2. The shoulder line comes from the top edge of the outline on each side of the face.
 3. A raised hand means shoulders are ignored for that frame, because a forearm looks like a raised shoulder.
-4. The posture is compared with your examples. It is a slouch if the nearest example is a slouched one, or if your head is clearly lower, closer or shorter-necked than every upright example.
+4. The posture is compared with your examples. It is a slouch if the nearest example is a slouched one, or if your head is clearly lower, closer or shorter-necked than every upright example. The popup needs your head to be about twice that far from every upright example.
 
-The logic is in `Posture.swift`, call and video detection in `Activity.swift`, the app in `main.swift`: 1064 lines, no dependencies.
+The logic is in `Posture.swift`, call and video detection in `Activity.swift`, the app in `main.swift`: 1077 lines, no dependencies.
 
 ## Limits
 
