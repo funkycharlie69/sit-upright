@@ -1,0 +1,105 @@
+import AppKit
+import Vision
+
+var failed = 0
+func check(_ ok: Bool, _ name: String) { print(ok ? "ok   " : "FAIL ", name); if !ok { failed += 1 } }
+func P(_ y: Double, _ h: Double) -> Posture { Posture(y: y, h: h, roll: 0) }
+let up = P(0.6, 0.3), low = P(0.48, 0.3), near = P(0.6, 0.4), mild = P(0.555, 0.3)
+
+var l = Learner()
+check(l.isSlouching(up) == nil, "no verdict before the first answer")
+l.learn(up, isUpright: true)
+check(l.isSlouching(up) == false, "same posture is upright")
+check(l.isSlouching(low) == true, "head much lower is slouching")
+check(l.isSlouching(near) == true, "head much closer is slouching")
+check(l.isSlouching(P(0.66, 0.27)) == false, "taller and further back is fine")
+check(l.isSlouching(mild) == false, "mild slouch is missed at first")
+l.learn(mild, isUpright: false)
+check(l.isSlouching(mild) == true, "mild slouch is caught after one 'Now I am'")
+check(l.isSlouching(up) == false, "upright still upright after that")
+l.learn(low, isUpright: true)
+check(l.isSlouching(low) == false, "'I am upright' fixes a false alarm")
+l.learn(mild, isUpright: true)
+check(l.isSlouching(mild) == false, "newest answer overrides the old one")
+let back = try! JSONDecoder().decode(Learner.self, from: JSONEncoder().encode(l))
+check(back.upright == l.upright && back.slouched == l.slouched, "survives save and load")
+check(Posture.median([up, up, low])! == up, "one bad frame is ignored")
+
+// Shoulders: a body from row 70 of 100 down, or a given row on the left side.
+func body(left: Int, right: Int) -> [CGPoint] {
+    Sighting.shoulders(width: 100, height: 100, face: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.3)) { x, row in row >= (x < 50 ? left : right) }
+}
+check(body(left: 70, right: 70).map { Int(($0.y * 100).rounded(.down)) } == [29, 29], "finds both shoulders on the outline")
+check(body(left: 70, right: 80)[0].y > body(left: 70, right: 80)[1].y, "sees one shoulder higher")
+check(body(left: 10, right: 70).isEmpty, "raised hand beside the face: no shoulders")
+check(body(left: 70, right: 200).isEmpty, "shoulder out of view: no shoulders")
+let tint = Silhouette(width: 2, height: 1, bytes: [255, 0]).image(red: 1, green: 0, blue: 0, alpha: 0.4)
+let tintPx = tint.flatMap { $0.dataProvider?.data as Data? }.map { [UInt8]($0) } ?? []
+check(tintPx == [102, 0, 0, 102, 0, 0, 0, 0], "silhouette is translucent, background is clear")
+func N(_ neck: Double?) -> Posture { Posture(y: 0.6, h: 0.3, roll: 0, neck: neck, tilt: neck == nil ? nil : 0) }
+var k = Learner(); k.learn(N(nil), isUpright: true)
+check(k.isSlouching(N(0.4)) == false, "old answers without shoulders still work")
+k.learn(N(0.8), isUpright: true)
+check(k.isSlouching(N(0.55)) == true, "hunch with the head in place is caught")
+check(k.isSlouching(N(0.78)) == false, "shoulders in place is upright")
+check(k.isSlouching(N(nil)) == false, "still works when shoulders are hidden")
+check((try! JSONDecoder().decode(Posture.self, from: Data(#"{"y":0.5,"h":0.3,"roll":0}"#.utf8))).neck == nil, "reads answers saved before shoulders")
+
+var tr = Trainer(now: 0), tl = Learner(), clock = 0.0, seen = 0
+check(tr.update(up, now: 3) == nil, "training: time to take the pose first")
+check(tr.update(nil, now: 8) == nil && tr.step == 0, "training: waits when you are out of view")
+while !tr.done, clock < 500 {
+    clock += 0.5
+    if let e = tr.update(tr.wantsUpright ? up : mild, now: clock) { tl.learn(e.posture, isUpright: e.upright); seen += 1 }
+}
+check(seen == 20 && tl.upright.count == 10 && tl.slouched.count == 10, "training: 10 upright and 10 slouched")
+check(tl.isSlouching(mild) == true && tl.isSlouching(up) == false, "training: learned both")
+var same = Trainer(now: 0); _ = same.update(up, now: 10)
+check(same.update(up, now: 15) == nil && same.needsDifference, "training: refuses a slouch identical to upright")
+_ = same.update(up, now: 23); check(same.step == 2 && same.captured == 1, "training: then skips it")
+
+var n = Nagger()
+n.update(slouching: true, now: 0); n.update(slouching: true, now: 5)
+check(!n.visible, "no popup for a short slouch")
+n.update(slouching: true, now: 6); check(n.visible, "popup after 6 s")
+n.update(slouching: false, now: 7); check(n.visible, "waits 1 s of upright")
+n.update(slouching: false, now: 8); check(!n.visible, "popup leaves by itself")
+n.update(slouching: true, now: 9); n.update(slouching: true, now: 15); n.close(now: 15)
+n.update(slouching: true, now: 16); n.update(slouching: true, now: 100)
+check(!n.visible, "stays closed after Close")
+n.update(slouching: true, now: 616); check(n.visible, "returns 10 min later if still slouched")
+n.close(now: 617); n.update(slouching: false, now: 618); n.update(slouching: false, now: 624)
+n.update(slouching: true, now: 625); n.update(slouching: true, now: 631)
+check(n.visible, "new slouch after sitting upright pops up again")
+n.update(slouching: nil, now: 632); check(!n.visible, "hides when you leave")
+
+let vga = CGSize(width: 240, height: 180)
+check(mirrored(CGPoint(x: 0.25, y: 0.5), aspect: 4 / 3, in: vga) == CGPoint(x: 180, y: 90), "live view is mirrored")
+check(mirrored(CGPoint(x: 0.5, y: 1), aspect: 16 / 9, in: vga) == CGPoint(x: 120, y: 180), "live view is right for a wide camera")
+
+// Optional real photo: shift and enlarge it to imitate slouching.
+if CommandLine.arguments.count > 1, let img = NSImage(contentsOfFile: CommandLine.arguments[1]) {
+    func frame(dy: Double, zoom: Double) -> CGImage {
+        let ctx = CGContext(data: nil, width: 640, height: 480, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(.init(gray: 0.5, alpha: 1)); ctx.fill([CGRect(x: 0, y: 0, width: 640, height: 480)])
+        let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        let h = 480 * zoom, w = h * Double(cg.width) / Double(cg.height)
+        ctx.draw(cg, in: CGRect(x: 320 - w / 2, y: 240 - h / 2 + dy * 480, width: w, height: h))
+        return ctx.makeImage()!
+    }
+    func see(_ dy: Double, _ z: Double) -> Posture? { Sighting.detect(VNImageRequestHandler(cgImage: frame(dy: dy, zoom: z)))?.posture }
+    let a = see(0, 1)
+    check(a != nil, "Vision finds the face: \(a.map { "\($0)" } ?? "none")")
+    let s = Sighting.detect(VNImageRequestHandler(cgImage: frame(dy: 0, zoom: 1)), landmarks: true)
+    check((s?.points.count ?? 0) > 50, "photo: \(s?.points.count ?? 0) face points")
+    check(s?.points.allSatisfy { s!.box.insetBy(dx: -0.1, dy: -0.1).contains($0) } ?? false, "photo: points lie on the face")
+    if let a, let b = see(-0.25 * a.h, 1), let c = see(0, 1.25), let d = see(-0.1 * a.h, 1) {
+        var r = Learner(); r.learn(a, isUpright: true)
+        check(r.isSlouching(a) == false, "photo: upright")
+        check(r.isSlouching(b) == true, "photo: a quarter face lower is slouching")
+        check(r.isSlouching(d) == false, "photo: a tenth of a face lower is fine")
+        check(r.isSlouching(c) == true, "photo: closer is slouching")
+    } else if a != nil { check(false, "photo: face lost after shift") }
+}
+exit(failed == 0 ? 0 : 1)

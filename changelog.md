@@ -1,0 +1,38 @@
+# Changelog
+
+## 2026-11-30, v1.3
+- Universal build (Apple Silicon and Intel), macOS 15 and later. Before, the binary required macOS 27.2 on Apple Silicon while Info.plist said 14.0.
+- build.sh also makes build/Sit-Upright.zip for sharing (no learned data inside).
+
+## 2026-11-30, v1.2
+- Live view: translucent red or green silhouette (grey when unknown). The coloured border is gone.
+- Live view is now a titled window with a hidden title bar, so resize arrows show. The old non-activating panel never became active, which hid them. Edge cursors are also set by the view (6 px).
+- Cost with the view visible: about 21% of one core, 175 MB.
+
+## 2026-11-30, v1.1
+- Live view: mirrored, 144x108, resizable, draggable, ordinary window level, menu toggle. Green upright, red slouch, grey unknown. Analysis slows to every 2 s when it is covered or hidden.
+- Shoulders: taken from the person outline (Vision segmentation). Body pose was missing in most live frames. Adds neck length and shoulder tilt. Old answers are kept, and used when shoulders are hidden or none were learned with shoulders yet.
+- Guided training: 10 upright and 10 slouched poses, captured without clicks. Starts by itself once per launch while no slouched example with shoulders exists; also in the menu.
+- Cost: about 6% of one core with the live view off, 19% with it visible; 150-170 MB.
+- Fixed: Vision can return NaN on the first frame; those frames are now ignored.
+- Question frequency now counts upright examples that include shoulders.
+
+## 2026-11-30, v1.0
+- Menu bar posture app in Swift (AppKit, AVFoundation, Vision), no dependencies.
+- Reads face height, face size and head tilt. Saves numbers only, never images.
+- Learning: nearest labelled example; newest answer deletes older contradicting ones.
+- Popup after about 6 s of slouching, hides after 1 s upright. Close = quiet 10 min or until you sit up and slouch again.
+- Question: at first launch, every 5 min for the first 10 upright examples, then every 30 min. Retries after 5 min if ignored.
+- Dropped body-pose shoulder detection: absent in both first live samples, cost extra CPU. (Shoulders came back in v1.1, another way.)
+- Starting "head lower" threshold 0.20 face heights (0.25 missed a drop of about 4 cm).
+
+### macOS entries
+| What | Value |
+|---|---|
+| App | ~/Applications/Sit Upright.app |
+| Bundle ID | com.charlesmurillon.situpright-monitor |
+| Permission | Camera (listed as "Sit Upright") |
+| Signature | ad-hoc: macOS may ask for the camera again after a rebuild |
+| Login item | none unless "Open at login" is ticked in the menu (SMAppService, no plist) |
+| Data | ~/Library/Application Support/SitUpright/learned.json |
+| Remove | quit, delete app and data, `tccutil reset Camera com.charlesmurillon.situpright-monitor` |

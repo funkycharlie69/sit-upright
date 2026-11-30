@@ -1,0 +1,46 @@
+#!/bin/bash
+# Tests, then builds ~/Applications/Sit Upright.app and build/Sit-Upright.zip (to share)
+# Universal: Apple Silicon and Intel, macOS 15 and later
+set -euo pipefail
+cd "$(dirname "$0")"
+MIN=15.0
+mkdir -p build
+swiftc -O Posture.swift tests/main.swift -o build/tests
+build/tests ${1:+"$1"}
+for arch in arm64 x86_64; do
+  swiftc -O -target $arch-apple-macosx$MIN Posture.swift main.swift -o build/SitUpright-$arch
+done
+lipo -create build/SitUpright-arm64 build/SitUpright-x86_64 -output build/SitUpright
+APP="build/Sit Upright.app"
+rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
+swift icon.swift build/icon.png
+for s in 16 32 128 256 512; do
+  sips -z $s $s build/icon.png --out build/icon.iconset/icon_${s}x${s}.png >/dev/null
+  sips -z $((s*2)) $((s*2)) build/icon.png --out build/icon.iconset/icon_${s}x${s}@2x.png >/dev/null
+done
+iconutil -c icns build/icon.iconset -o "$APP/Contents/Resources/icon.icns"
+cp build/SitUpright "$APP/Contents/MacOS/"
+cat > "$APP/Contents/Info.plist" <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Sit Upright</string>
+<key>CFBundleDisplayName</key><string>Sit Upright</string>
+<key>CFBundleIdentifier</key><string>com.charlesmurillon.situpright-monitor</string>
+<key>CFBundleExecutable</key><string>SitUpright</string>
+<key>CFBundleIconFile</key><string>icon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.3</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>LSMinimumSystemVersion</key><string>$MIN</string>
+<key>LSUIElement</key><true/>
+<key>NSCameraUsageDescription</key><string>Sit Upright checks your posture on this Mac. No image is saved or sent.</string>
+</dict></plist>
+P
+codesign -s - --force --deep "$APP"
+rm -f build/Sit-Upright.zip
+ditto -c -k --keepParent "$APP" build/Sit-Upright.zip
+mkdir -p ~/Applications
+rm -rf ~/Applications/"Sit Upright.app"
+cp -R "$APP" ~/Applications/
+echo "Installed: ~/Applications/Sit Upright.app"
