@@ -121,6 +121,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         get { UserDefaults.standard.object(forKey: "sensitivity") as? Int ?? 2 }
         set { UserDefaults.standard.set(newValue, forKey: "sensitivity"); nagger.sensitivity = newValue }
     }
+    private var delay: Double {
+        get { let d = UserDefaults.standard.double(forKey: "popupDelay"); return d >= 3 ? min(d, 600) : 20 }
+        set { UserDefaults.standard.set(newValue, forKey: "popupDelay"); nagger.delay = newValue }
+    }
     /// During calls: false = camera off and nothing on screen, true = live view and tiny popup.
     private var duringCalls: Bool {
         get { UserDefaults.standard.bool(forKey: "duringCalls") }
@@ -145,6 +149,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else { try? FileManager.default.moveItem(at: file, to: file.appendingPathExtension("bad-\(Int(Date().timeIntervalSince1970))")) }
         }
         nagger.sensitivity = sensitivity
+        nagger.delay = delay
         item.menu = NSMenu()
         item.menu?.delegate = self
         setStatus("Starting", "chair.fill")
@@ -226,7 +231,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let now = uptime()
         recent.removeAll { now - $0.t > 7 }
         // Popup open: the last 0.6 s, to close as soon as you are upright.
-        let posture = (nagger.visible ? current(0.6) ?? current(1.5) : nil) ?? current(6)
+        let posture = (nagger.visible ? current(0.6) ?? current(1.5) : current(nagger.window)) ?? current(6)
         let slouching = posture.flatMap { learner.isSlouching($0) }, amount = posture.flatMap { learner.amount($0) }
         let big = amount.map { nagger.isBig($0, already: nagger.visible) } ?? false
 
@@ -254,7 +259,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !running { liveView.show(nil, aspect: 4 / 3, slouching: nil) }
         // Covered by other windows: nothing to draw, so save the work.
         let watched = lesson != nil || livePanel?.occlusionState.contains(.visible) ?? false
-        camera.set(interval: nagger.visible ? 0.14 : watched ? 0.2 : askPanel != nil ? 0.25 : 2, landmarks: watched)
+        camera.set(interval: nagger.visible ? 0.14 : watched ? 0.2 : askPanel != nil ? 0.25 : min(2, nagger.window / 3), landmarks: watched)
 
         if blocked { setStatus("Camera blocked", "video.slash") }
         else if paused { setStatus("Paused", "pause.circle") }
@@ -461,6 +466,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sliderItem = NSMenuItem()
         sliderItem.view = box
         settings.addItem(sliderItem)
+        let delays = NSMenu()
+        for d in Nagger.delays {
+            add(d == 20 ? "20 seconds (default)" : d == 60 ? "1 minute" : "\(Int(d)) seconds", #selector(setDelay), on: delay == d, to: delays)
+            delays.items.last?.tag = Int(d)
+        }
+        let delayItem = NSMenuItem(title: "Popup after", action: nil, keyEquivalent: "")
+        delayItem.submenu = delays
+        settings.addItem(delayItem)
         settings.addItem(.separator())
         add("Stay on during calls (tiny popup)", #selector(toggleCalls), on: duringCalls, to: settings)
         add("Tiny popup during videos", #selector(toggleTiny), on: tiny, to: settings)
@@ -476,6 +489,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let quit = NSMenuItem(title: "Quit Sit Upright", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
     }
+    @objc private func setDelay(_ i: NSMenuItem) { delay = Double(i.tag) }
     @objc private func askNow() { ask() }
     @objc private func toggleCalls() { duringCalls.toggle(); showNag(false); refresh() }
     @objc private func toggleTiny() { tiny.toggle(); showNag(false); refresh() }

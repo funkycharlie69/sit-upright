@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-30, v3.1
+- Settings > Popup after: 3, 5, 10, 20 (default), 40 seconds or 1 minute. Shorter delays look at a shorter window and analyse more often, which uses more CPU.
+
 ## 2026-11-30, v3.0
 - New look: dark frosted cards, red glass for the slouch popup, one green, orange and red everywhere, SF Pro with rounded headlines. UI code is now in UI.swift.
 - Popup: 40% of the screen wide (was 65% by 65%), two big buttons of the same size, "I'm upright" and "Close". Fades in over 0.12 s, disappears with no animation.

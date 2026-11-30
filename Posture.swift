@@ -187,8 +187,12 @@ struct Learner: Codable {
 
 /// When the popup is visible.
 struct Nagger {
-    /// The posture judged is the median of the last 6 s, which turns about 3 s late: about 20 s in all.
-    static let wait = 17.0
+    /// Seconds of slouching before the popup. The posture judged is the median of the last `window` seconds,
+    /// which turns half a window late, so the rest is waited here.
+    static let delays = [3.0, 5, 10, 20, 40, 60]
+    var delay = 20.0
+    var window: Double { min(6, max(1, delay * 0.3)) }
+    var wait: Double { delay - window / 2 }
     private(set) var visible = false
     private var badSince: Double?, goodSince: Double?, restUntil = 0.0
     /// Better to miss a small slouch than to bother someone for nothing. In a slouch: until it drops below `low`.
@@ -206,7 +210,7 @@ struct Nagger {
         if isBig(amount, already: badSince != nil || visible) {
             goodSince = nil
             badSince = badSince ?? now
-            if now - badSince! >= Self.wait, now >= restUntil { visible = true }
+            if now - badSince! >= wait, now >= restUntil { visible = true }
         } else {
             badSince = nil
             goodSince = goodSince ?? now

@@ -78,6 +78,11 @@ check(lt.isBig(2.1, already: false) && !lt.isBig(1.6, already: false) && lt.isBi
 check((0...4).map { var s = Nagger(); s.sensitivity = $0; return s.big } == [3, 2.5, 2, 1.5, 1], "sensitivity: 5 steps, the default in the middle")
 var sh = Nagger(); sh.sensitivity = 4; sh.update(1.2, now: 0); sh.update(1.2, now: 17); check(sh.visible, "most sensitive: a small slouch opens it")
 var sl = Nagger(); sl.sensitivity = 0; sl.update(2.5, now: 0); sl.update(2.5, now: 17); check(!sl.visible, "least sensitive: 2.5 does not")
+check(Nagger().window == 6 && Nagger().wait == 17, "delay: 20 s by default, as before")
+var fast = Nagger(); fast.delay = 3
+check(fast.window == 1 && fast.wait == 2.5, "delay: 3 s looks at the last second only")
+fast.update(3, now: 0); fast.update(3, now: 2.4); check(!fast.visible, "delay 3 s: not yet")
+fast.update(3, now: 2.5); check(fast.visible, "delay 3 s: popup")
 var n = Nagger()
 n.update(3, now: -11); n.update(3, now: 5)
 check(!n.visible, "no popup for a short slouch")
