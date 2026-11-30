@@ -55,7 +55,7 @@ The logic is in `Posture.swift`, call and video detection in `Activity.swift`, t
 ## Limits
 
 - The camera light stays on while it runs. Pause in the menu turns the camera off.
-- About 7% of one CPU core on an M1 Pro, about 25% with the live view open, and around 200 MB of memory. macOS video effects (Portrait, Studio Light, Background) took it to about 40%: turn them off for Sit Upright in the green camera menu.
+- About 6% of one CPU core on an M1 Pro, about 20% with the live view open, and 180 to 220 MB of memory.
 - A muted video, a listen-only call with no sound or a presentation outside a call doesn't pause it. Dictation apps it doesn't know pause it while they listen. A music app plus an unknown keep-awake tool looks like a video; the menu shows which app it thinks is playing.
 - Run the training again after moving your desk or tilting the screen. Turn off Center Stage.
 - While a hand is raised, a hunch that leaves your head in place goes unnoticed.
