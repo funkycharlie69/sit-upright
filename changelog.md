@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-30, v2.5
+- Setting "Stay on during calls (tiny popup)", off by default: camera and live view stay, slouching shows the tiny popup. No questions or training. The live view asks macOS to stay out of recordings during a call.
+
 ## 2026-11-30, v2.4
 - Reported: WhatsApp Web calls drop while the app runs (Chrome, AirPods Pro, tiny popup on). Not caused by the app: a call with the app quit dropped too, after 15 s. The changes below are kept, they make the app lighter around calls. Call detection checked on a real WhatsApp Web call: camera off within about 1 s.
 - Calls: camera always off. Tiny popup is for videos only.

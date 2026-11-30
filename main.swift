@@ -293,7 +293,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UserDefaults.standard.register(defaults: ["autoPause": true])
         return UserDefaults.standard.bool(forKey: "autoPause")
     }()
-    /// During videos (calls: always off): nil = never chosen (camera off), false = camera off, true = tiny popup.
+    /// During calls: false = camera off and nothing on screen, true = live view and tiny popup.
+    private var duringCalls: Bool {
+        get { UserDefaults.standard.bool(forKey: "duringCalls") }
+        set { UserDefaults.standard.set(newValue, forKey: "duringCalls") }
+    }
+    /// During videos: nil = never chosen (camera off), false = camera off, true = tiny popup.
     private var tiny: Bool? {
         get { UserDefaults.standard.object(forKey: "tinyPopup") as? Bool }
         set { UserDefaults.standard.set(newValue, forKey: "tinyPopup") }
@@ -341,7 +346,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var busy: Bool { quiet.label != nil }
-    private var running: Bool { !paused && !locked && !asleep && !blocked && !(busy && (quiet.call || tiny != true)) }
+    private var running: Bool { !paused && !locked && !asleep && !blocked && !hushed }
+    /// A call or a video is on, and the settings say to stay off.
+    private var hushed: Bool { busy && (quiet.call ? !duringCalls : tiny != true) }
 
     /// Calls and videos. Off the main thread, in case the audio system is slow to answer.
     private func lookAround() {
@@ -377,7 +384,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private func closeChoice() { choicePanel?.orderOut(nil); choicePanel = nil }
     static func choice(_ done: @escaping (Bool) -> Void) -> NSPanel {
-        makePanel("I paused during that", "Next video: stay off, or show a tiny popup when you slouch?\nDuring calls the app is always off.",
+        makePanel("I paused during that", "Next video: stay off, or show a tiny popup when you slouch?\nFor calls, see the menu.",
                   color: NSColor(red: 0.10, green: 0.22, blue: 0.42, alpha: 0.97), scale: 0.45,
                   buttons: [BigButton("Stay off", primary: true, action: { done(false) }),
                             BigButton("Tiny popup", primary: false, action: { done(true) })])
@@ -427,7 +434,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                !learner.slouched.contains(where: { $0.neck != nil }) { showIntro() }
         }
         showNag(nagger.visible)
-        showLive(liveOn && !paused && !blocked && !busy)
+        showLive(liveOn && !paused && !blocked && (!busy || quiet.call && duringCalls))
+        livePanel?.sharingType = busy ? .none : .readOnly   // asks macOS to keep it out of recordings during a call
         if !running { (livePanel?.contentView as? LiveView)?.show(nil, aspect: 4 / 3, slouching: nil) }
         // Covered by other windows: nothing to draw, so save the work.
         let watched = livePanel?.occlusionState.contains(.visible) ?? false
@@ -435,7 +443,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if blocked { setStatus("Camera blocked", "video.slash") }
         else if paused { setStatus("Paused", "pause.circle") }
-        else if busy, quiet.call || tiny != true { setStatus("Paused: \(quiet.label!)", "pause.circle") }
+        else if hushed { setStatus("Paused: \(quiet.label!)", "pause.circle") }
         else if posture == nil { setStatus("Can't see you", "person.slash") }
         else if slouching == nil { setStatus("Not trained yet, see the menu", "questionmark.circle") }
         else if big { setStatus("Slouching", "exclamationmark.triangle.fill") }
@@ -505,7 +513,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             nagPanel?.orderFrontRegardless()
         } else if !show, let p = nagPanel { p.orderOut(nil); nagPanel = nil }
     }
-    /// Videos only, if chosen. Asks macOS to keep it out of recordings; sharing one window or one app
+    /// Calls and videos, if chosen. Asks macOS to keep it out of recordings; sharing one window or one app
     /// leaves it out, sharing the whole screen can show it.
     static func tinyNag(close: @escaping () -> Void) -> NSPanel {
         let panel = makePanel("Sit upright", "", color: NSColor(red: 0.75, green: 0.13, blue: 0.13, alpha: 0.96), scale: 0,
@@ -636,6 +644,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if running, !busy, trainer == nil, introPanel == nil { add("Train: 10 upright, 10 slouched", #selector(startTraining)) }
             add(paused ? "Resume" : "Pause (camera off)", #selector(togglePause))
         }
+        add("Stay on during calls (tiny popup)", #selector(toggleCalls), on: duringCalls)
         add("Tiny popup during videos", #selector(toggleTiny), on: tiny == true)
         add("Live view", #selector(toggleLive), on: liveOn)
         add("Open at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
@@ -646,6 +655,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(quit)
     }
     @objc private func askNow() { ask() }
+    @objc private func toggleCalls() { duringCalls.toggle(); showNag(false); refresh() }
     @objc private func toggleTiny() { tiny = tiny != true; showNag(false); refresh() }
     @objc private func togglePause() { paused.toggle(); refresh() }
     /// Opens Stripe's payment page in the browser. The app itself connects to nothing.
