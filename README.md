@@ -17,6 +17,7 @@ Everything happens on your Mac. The app looks at the camera live, checks if you 
 - The only things it keeps are on your Mac: up to five numbers for each pose you teach it (head height, head size, head tilt, neck length, shoulder tilt), plus settings like the size of the preview window.
 - The numbers are in `~/Library/Application Support/SitUpright/learned.json`. "Forget everything learned" in the menu erases them.
 - It works with your wifi off.
+- "Buy me a coffee" in the menu opens Stripe's payment page in your browser, only when you click it. The app tells Stripe nothing about you.
 
 ## What it does
 
@@ -49,7 +50,7 @@ This runs the tests, builds the universal app and installs it in `~/Applications
 3. A raised hand means shoulders are ignored for that frame, because a forearm looks like a raised shoulder.
 4. The posture is compared with your examples. It is a slouch if the nearest example is a slouched one, or if your head is clearly lower, closer or shorter-necked than every upright example. The popup needs your head to be about twice that far from every upright example.
 
-The logic is in `Posture.swift`, call and video detection in `Activity.swift`, the app in `main.swift`: 1077 lines, no dependencies.
+The logic is in `Posture.swift`, call and video detection in `Activity.swift`, the app in `main.swift`: 1082 lines, no dependencies.
 
 ## Limits
 
@@ -60,6 +61,10 @@ The logic is in `Posture.swift`, call and video detection in `Activity.swift`, t
 - While a hand is raised, a hunch that leaves your head in place goes unnoticed.
 - The Intel version starts through Rosetta, and has not been tested on an Intel Mac.
 - It makes no medical claim.
+
+## Buy me a coffee
+
+Sit Upright is free. If it helps you, you can [buy me a coffee ☕](https://buy.stripe.com/4gM28s1cVb3D8hfdBgasg0e): you choose the amount.
 
 ## License
 

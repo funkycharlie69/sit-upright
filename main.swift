@@ -644,12 +644,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Open at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         add("Forget everything learned", #selector(forget))
         menu.addItem(.separator())
+        add("Buy me a coffee ☕", #selector(openCoffee))
         let quit = NSMenuItem(title: "Quit Sit Upright", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
     }
     @objc private func askNow() { ask() }
     @objc private func toggleTiny() { tiny = tiny != true; showNag(false); refresh() }
     @objc private func togglePause() { paused.toggle(); refresh() }
+    /// Opens Stripe's payment page in the browser. The app itself connects to nothing.
+    @objc private func openCoffee() {
+        NSWorkspace.shared.open(URL(string: "https://buy.stripe.com/4gM28s1cVb3D8hfdBgasg0e")!)
+    }
     @objc private func openSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!)
     }
