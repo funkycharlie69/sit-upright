@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30, v2.0
+- Pauses by itself during calls and videos: camera off, popup, questions, training and live view hidden. Returns 5 s after. Call: another app uses the microphone (dictation apps and Siri ignored). Video: an app plays sound and one keeps the screen on. Read from CoreAudio's process list and the power assertion list. No new macOS permission. Checked with Chrome, Firefox and VLC.
+- Optional tiny popup for calls and videos. Asked once, after the first one that lasts a minute, and in the menu. sharingType .none; whole-screen sharing may still show it. In that mode the camera frame rate is left alone for the call app.
+- First start: intro screen, then 5 slow rounds (7 s to read and move, 4 s to hold). The menu keeps the 10 quick rounds.
+- Popup after about 20 s of slouching without a break (was announced as 6 s, measured 8.8 s), so moving around doesn't open it.
+- Fixed a crash when resuming with the live view open: the preview is attached once at launch.
+- Launch option `-autoPause NO` for filming.
+- Not tested: a real call, and what each call app shows when sharing the whole screen.
+
 ## 2026-11-30, v1.9
 - Live view: removed the square around the face. Silhouette, face points, shoulder line and hands stay. Detection is unchanged.
 

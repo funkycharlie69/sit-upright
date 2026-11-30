@@ -20,8 +20,9 @@ Everything happens on your Mac. The app looks at the camera live, checks if you 
 
 ## What it does
 
-- **Popup:** opens after about 6 seconds of slouching, closes about 1 second after you sit up. Close it by hand and it stays quiet for 10 minutes, or until you sit up and slouch again.
-- **Training:** you hold 10 upright poses and 10 slouched ones. The app captures them without a click.
+- **Popup:** opens after about 20 seconds of slouching without a break, so moving around doesn't set it off, closes about 1 second after you sit up. Close it by hand and it stays quiet for 10 minutes, or until you sit up and slouch again.
+- **Calls and videos:** it turns its camera off and hides everything during a call or a video, and comes back 5 seconds after. A call means another app is using the microphone; a video means an app plays sound and keeps the screen on. It reads that from two lists macOS keeps, without any permission, and never listens. If you prefer, choose a tiny popup in the menu: it's left out when you share one window or one app, but others could see it if you share your whole screen.
+- **Training:** on first start, 5 slow rounds of one upright and one slouched pose: 7 seconds to read and move, then 4 to hold. The menu has a quicker version with 10 rounds. The app captures the poses without a click.
 - **Questions:** it asks if you are upright every 5 minutes until it has 10 upright examples, then every 30. "Now I am" saves the posture from before the question as slouched and the current one as upright.
 - **Live view:** a small resizable window with your outline in green or red, and your hands in blue.
 
@@ -31,7 +32,7 @@ Needs macOS 15 or later, on Apple Silicon or Intel.
 
 1. Download `Sit-Upright.zip` from the releases page, unzip it and move the app to Applications.
 2. Open it. If macOS blocks it, go to System Settings > Privacy & Security and click Open Anyway.
-3. Allow the camera, then follow the 20-pose training.
+3. Allow the camera, then follow the 5-round training.
 
 To build it yourself you need Apple's Command Line Tools (`xcode-select --install`):
 
@@ -48,12 +49,13 @@ This runs the tests, builds the universal app and installs it in `~/Applications
 3. A raised hand means shoulders are ignored for that frame, because a forearm looks like a raised shoulder.
 4. The posture is compared with your examples. It is a slouch if the nearest example is a slouched one, or if your head is clearly lower, closer or shorter-necked than every upright example.
 
-The logic is in `Posture.swift`, the app in `main.swift`: 843 lines, no dependencies.
+The logic is in `Posture.swift`, call and video detection in `Activity.swift`, the app in `main.swift`: 1077 lines, no dependencies.
 
 ## Limits
 
 - The camera light stays on while it runs. Pause in the menu turns the camera off.
 - About 6% of one CPU core on an M1 Pro, about 20% with the live view open, and 180 to 220 MB of memory.
+- A muted video, a listen-only call with no sound or a presentation outside a call doesn't pause it. Dictation apps it doesn't know pause it while they listen. A music app plus an unknown keep-awake tool looks like a video; the menu shows which app it thinks is playing.
 - Run the training again after moving your desk or tilting the screen. Turn off Center Stage.
 - While a hand is raised, a hunch that leaves your head in place goes unnoticed.
 - The Intel version starts through Rosetta, and has not been tested on an Intel Mac.

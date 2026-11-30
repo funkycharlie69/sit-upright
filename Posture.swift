@@ -184,6 +184,8 @@ struct Learner: Codable {
 
 /// When the popup is visible.
 struct Nagger {
+    /// The posture judged is the median of the last 6 s, which turns about 3 s late: about 20 s in all.
+    static let wait = 17.0
     private(set) var visible = false
     private var badSince: Double?, goodSince: Double?, snoozedUntil = 0.0
 
@@ -193,7 +195,7 @@ struct Nagger {
         if slouching {
             goodSince = nil
             badSince = badSince ?? now
-            if now - badSince! >= 6, now >= snoozedUntil { visible = true }
+            if now - badSince! >= Self.wait, now >= snoozedUntil { visible = true }
         } else {
             badSince = nil
             goodSince = goodSince ?? now
@@ -207,25 +209,34 @@ struct Nagger {
 
 /// Guided training: alternates upright and slouched poses and captures each without a click.
 struct Trainer {
-    static let rounds = 10
+    let rounds: Int
+    /// Seconds to read and take the pose, then to hold it. Only the end of the hold is learned.
+    let read: Double, hold: Double
     private(set) var step = 0, needsDifference = false
     private var started: Double, last: [Bool: Posture] = [:]
     private(set) var captured = 0
 
-    init(now: Double) { started = now + 3 }   // a little longer to read the first instruction
+    /// First start: 5 slow rounds. From the menu: 10 quick ones. A little longer to read the first instruction.
+    init(now: Double, first: Bool = false) {
+        rounds = first ? 5 : 10
+        read = first ? 7 : 0
+        hold = 4
+        started = now + 3
+    }
     var wantsUpright: Bool { step % 2 == 0 }
     var round: Int { step / 2 + 1 }
-    var done: Bool { step >= Self.rounds * 2 }
-    func countdown(_ now: Double) -> Int { max(0, Int((started + 4 - now).rounded(.up))) }
+    var done: Bool { step >= rounds * 2 }
+    func reading(_ now: Double) -> Bool { now - started < read }
+    func countdown(_ now: Double) -> Int { max(0, Int((started + read + (reading(now) ? 0 : hold) - now).rounded(.up))) }
 
     /// `posture`: median of the last second. Returns an example to learn when a pose is captured.
     mutating func update(_ posture: Posture?, now: Double) -> (posture: Posture, upright: Bool)? {
-        guard !done, now - started >= 4, let posture else { return nil }
+        guard !done, now - started >= read + hold, let posture else { return nil }
         let upright = wantsUpright
         // Same pose as the previous one: do not teach a contradiction. Wait, then skip.
         if let other = last[!upright], other.distance(to: posture) < Learner.conflict {
             needsDifference = true
-            if now - started >= 12 { advance(now) }
+            if now - started >= read + hold + 8 { advance(now) }
             return nil
         }
         last[upright] = posture

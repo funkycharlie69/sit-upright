@@ -5,10 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 MIN=15.0
 mkdir -p build
-swiftc -O Posture.swift tests/main.swift -o build/tests
+swiftc -O Posture.swift Activity.swift tests/main.swift -o build/tests
 build/tests ${1:+"$1"}
 for arch in arm64 x86_64; do
-  swiftc -O -target $arch-apple-macosx$MIN Posture.swift main.swift -o build/SitUpright-$arch
+  swiftc -O -target $arch-apple-macosx$MIN Posture.swift Activity.swift main.swift -o build/SitUpright-$arch
 done
 lipo -create build/SitUpright-arm64 build/SitUpright-x86_64 -output build/SitUpright
 APP="build/Sit Upright.app"
@@ -30,8 +30,8 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleExecutable</key><string>SitUpright</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.9</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>2.0</string>
+<key>CFBundleVersion</key><string>11</string>
 <key>LSMinimumSystemVersion</key><string>$MIN</string>
 <key>LSUIElement</key><true/>
 <key>NSCameraUsageDescription</key><string>Sit Upright looks at your posture live, on this Mac only. No photo or video is saved or sent. Nobody else can see you.</string>

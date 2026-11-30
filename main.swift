@@ -11,20 +11,36 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "camera")
     private var device: AVCaptureDevice?
-    private var lastFrame = 0.0, interval = 2.0, wanted = false, landmarks = false
+    private var lastFrame = 0.0, interval = 2.0, wanted = false, landmarks = false, shared = false
+    /// Attached once, before the camera first starts: attaching or detaching it while the camera starts
+    /// on its own queue crashes AVFoundation. Hidden means disabled, on that queue.
+    weak var preview: AVCaptureVideoPreviewLayer?
+    private var previewOn = false
+    func showPreview(_ on: Bool) { queue.async { self.previewOn = on; self.applyPreview() } }
+    private func applyPreview() {
+        guard let c = preview?.connection else { return }
+        if c.isEnabled != previewOn { c.isEnabled = previewOn }
+        if c.isVideoMirroringSupported, !c.isVideoMirrored {
+            c.automaticallyAdjustsVideoMirroring = false
+            c.isVideoMirrored = true
+        }
+    }
     var onSighting: ((Sighting?, CGFloat) -> Void)?   // and the image aspect ratio
 
     func set(interval: Double, landmarks: Bool) {
         queue.async { self.interval = interval; self.landmarks = landmarks }
     }
-    func start() {
+    /// shared: a call may be using the camera too, so leave its speed alone.
+    func start(shared: Bool) {
         queue.async {
             self.wanted = true
+            self.shared = shared
             if self.session.inputs.isEmpty { self.configure() }
+            self.applyPreview()
             if !self.session.inputs.isEmpty, !self.session.isRunning {
                 self.session.startRunning()
                 self.slowDown()
-            }
+            } else if self.session.isRunning { self.slowDown() }
         }
     }
     func stop() { queue.async { self.wanted = false; self.session.stopRunning() } }
@@ -35,7 +51,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             self.session.stopRunning()
             self.session.inputs.forEach(self.session.removeInput)
             self.session.outputs.forEach(self.session.removeOutput)
-            self.start()
+            self.start(shared: self.shared)
         }
     }
     private func configure() {
@@ -57,6 +73,13 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     /// Starting the session can reset the frame rate, so this runs after it.
     private func slowDown() {
         guard let device else { return }
+        if shared {
+            guard (try? device.lockForConfiguration()) != nil else { return }
+            device.activeVideoMinFrameDuration = .invalid   // back to the camera's own speed
+            device.activeVideoMaxFrameDuration = .invalid
+            device.unlockForConfiguration()
+            return
+        }
         // Slowest rate the camera supports, but not below 4 fps.
         if let range = device.activeFormat.videoSupportedFrameRateRanges.min(by: { $0.minFrameRate < $1.minFrameRate }),
            (try? device.lockForConfiguration()) != nil {
@@ -83,6 +106,17 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
 
 // MARK: - Panels
 
+final class Click: NSClickGestureRecognizer {
+    private var run: () -> Void = {}
+    convenience init(_ run: @escaping () -> Void) {
+        self.init(target: nil, action: nil)
+        self.run = run
+        target = self
+        action = #selector(fire)
+    }
+    @objc private func fire() { run() }
+}
+
 final class BigButton: NSButton {
     private var action_: () -> Void = {}
     convenience init(_ title: String, primary: Bool, action: @escaping () -> Void) {
@@ -105,11 +139,12 @@ final class BigButton: NSButton {
 }
 
 /// Floats over everything, full-screen apps included, without taking keyboard focus.
-func makePanel(_ title: String, _ detail: String, color: NSColor, scale: Double, buttons: [BigButton]) -> NSPanel {
+func makePanel(_ title: String, _ detail: String, color: NSColor, scale: Double, tiny: Bool = false, buttons: [BigButton]) -> NSPanel {
     let screen = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
     let size = NSSize(width: max(680, screen.width * scale), height: max(340, screen.height * scale))
-    let panel = NSPanel(contentRect: NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2,
-                                            width: size.width, height: size.height),
+    let frame = tiny ? NSRect(x: screen.maxX - 156, y: screen.maxY - 52, width: 140, height: 36)   // top right corner
+                     : NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height)
+    let panel = NSPanel(contentRect: frame,
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.level = .screenSaver
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -117,13 +152,13 @@ func makePanel(_ title: String, _ detail: String, color: NSColor, scale: Double,
     panel.isReleasedWhenClosed = false
     panel.isOpaque = false
     panel.backgroundColor = .clear
-    let view = NSView(frame: NSRect(origin: .zero, size: size))
+    let view = NSView(frame: NSRect(origin: .zero, size: frame.size))
     view.wantsLayer = true
     view.layer?.backgroundColor = color.cgColor
-    view.layer?.cornerRadius = 28
+    view.layer?.cornerRadius = tiny ? 10 : 28
     let heading = NSTextField(labelWithString: title)
     heading.tag = 1
-    heading.font = .systemFont(ofSize: max(44, size.width / 15), weight: .bold)
+    heading.font = .systemFont(ofSize: tiny ? 15 : max(44, size.width / 15), weight: .bold)
     heading.textColor = .white
     let text = NSTextField(labelWithString: detail)
     text.tag = 2
@@ -133,7 +168,7 @@ func makePanel(_ title: String, _ detail: String, color: NSColor, scale: Double,
     text.textColor = .white
     let row = NSStackView(views: buttons)
     row.spacing = 16
-    let stack = NSStackView(views: [heading, text, row])
+    let stack = NSStackView(views: tiny ? [heading] : [heading, text, row])
     stack.orientation = .vertical
     stack.spacing = 22
     stack.translatesAutoresizingMaskIntoConstraints = false
@@ -212,10 +247,6 @@ final class LiveView: NSView {
     }
 
     func show(_ s: Sighting?, aspect: CGFloat, slouching: Bool?) {
-        if let c = preview?.connection, c.isVideoMirroringSupported, !c.isVideoMirrored {
-            c.automaticallyAdjustsVideoMirroring = false
-            c.isVideoMirrored = true
-        }
         let verdict = (slouching.map { $0 ? NSColor.systemRed : .systemGreen } ?? .systemGray).usingColorSpace(.deviceRGB)!
         let color = verdict.cgColor
         let bottomLeft = mirrored(CGPoint(x: 1, y: 0), aspect: aspect, in: bounds.size)
@@ -260,7 +291,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var nagPanel: NSPanel?, askPanel: NSPanel?
     private var beforeAsking: Posture?
     private var livePanel: NSWindow?
+    private lazy var liveView = LiveView(session: camera.session)
     private var trainer: Trainer?, trainPanel: NSPanel?, offeredTraining = false
+    private var introPanel: NSPanel?, choicePanel: NSPanel?, choiceUntil = 0.0
+    private var quiet = Quiet(), detecting = false, lookedAt = 0.0
+    private let detector = DispatchQueue(label: "activity", qos: .utility)
+    /// "open --args -autoPause NO" ignores calls and videos (for demos: a screen recording uses the microphone).
+    private let autoPause: Bool = {
+        UserDefaults.standard.register(defaults: ["autoPause": true])
+        return UserDefaults.standard.bool(forKey: "autoPause")
+    }()
+    /// During calls and videos: nil = never chosen (camera off), false = camera off, true = tiny popup.
+    private var tiny: Bool? {
+        get { UserDefaults.standard.object(forKey: "tinyPopup") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "tinyPopup") }
+    }
     private var liveOn: Bool = {
         UserDefaults.standard.register(defaults: ["liveView": true])
         return UserDefaults.standard.bool(forKey: "liveView")
@@ -292,17 +337,57 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         on(.default, AVCaptureSession.runtimeErrorNotification.rawValue) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.camera.reload() }
         }
+        camera.preview = liveView.preview
         camera.onSighting = { [weak self] in self?.saw($0, aspect: $1) }
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }.tolerance = 0.3
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.lookAround(); self.tick() }.tolerance = 0.3
         AVCaptureDevice.requestAccess(for: .video) { ok in
             DispatchQueue.main.async { self.blocked = !ok; self.refresh() }
         }
     }
 
-    private var running: Bool { !paused && !locked && !asleep && !blocked }
+    private var busy: Bool { quiet.label != nil }
+    private var running: Bool { !paused && !locked && !asleep && !blocked && !(busy && tiny != true) }
+
+    /// Calls and videos. Off the main thread, in case the audio system is slow to answer.
+    private func lookAround() {
+        guard autoPause, !detecting, uptime() - lookedAt >= 1.8 else { return }   // every other tick
+        lookedAt = uptime()
+        detecting = true
+        detector.async {
+            let label = Activity.now()?.label
+            DispatchQueue.main.async {
+                self.detecting = false
+                let now = uptime()
+                guard self.quiet.update(label, now: now) else { return }
+                if self.busy { self.goQuiet() } else if self.quiet.lasted >= 60 { self.offerChoice(now) }
+                self.refresh()
+            }
+        }
+    }
+    /// Everything on screen goes away. A training or first start that was cut short is offered again later.
+    private func goQuiet() {
+        closeAsk()
+        if trainer != nil || introPanel != nil { stopTraining(); offeredTraining = false; nextAsk = uptime() + 60 }
+        closeChoice()
+        showNag(false)
+    }
+    /// After the first call or video, once: what to do next time. Until then, camera off.
+    private func offerChoice(_ now: Double) {
+        guard tiny == nil, !paused, !locked, !asleep, !blocked, choicePanel == nil else { return }
+        choiceUntil = now + 60
+        choicePanel = App.choice { self.tiny = $0; self.closeChoice(); self.refresh() }
+        choicePanel?.orderFrontRegardless()
+    }
+    private func closeChoice() { choicePanel?.orderOut(nil); choicePanel = nil }
+    static func choice(_ done: @escaping (Bool) -> Void) -> NSPanel {
+        makePanel("I paused during that", "Next call or video: stay off, or show a tiny popup when you slouch?\nOthers could see the tiny popup if you share your whole screen.",
+                  color: NSColor(red: 0.10, green: 0.22, blue: 0.42, alpha: 0.97), scale: 0.45,
+                  buttons: [BigButton("Stay off", primary: true, action: { done(false) }),
+                            BigButton("Tiny popup", primary: false, action: { done(true) })])
+    }
     private func refresh() {
         recent = []
-        if running { camera.start() } else { camera.stop() }
+        if running { camera.start(shared: busy) } else { camera.stop() }
         tick()
     }
     private func saw(_ s: Sighting?, aspect: CGFloat) {
@@ -323,7 +408,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let posture = current(nagger.visible ? 1.5 : 6) ?? current(6)
         let slouching = posture.flatMap { learner.isSlouching($0) }
 
-        if trainer != nil {
+        if choicePanel != nil, now >= choiceUntil || paused || locked || asleep { closeChoice() }   // ignored: asked again next time
+        if introPanel != nil {
+            nagger.update(slouching: nil, now: now)
+            if !running { stopTraining(); offeredTraining = false }
+        } else if trainer != nil {
             nagger.update(slouching: nil, now: now)
             if running { trainStep(now) } else { stopTraining() }
         } else if askPanel != nil {
@@ -335,13 +424,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             nagger.update(slouching: nil, now: now)
         } else {
             nagger.update(slouching: running ? slouching : nil, now: now)
-            if running, posture != nil, !nagger.visible, now >= nextAsk {
+            if running, !busy, choicePanel == nil, posture != nil, !nagger.visible, now >= nextAsk {
                 // No slouch learned with shoulders yet: start with the guided training, once.
-                if !offeredTraining, !learner.slouched.contains(where: { $0.neck != nil }) { startTraining() } else { ask() }
+                if !offeredTraining, !learner.slouched.contains(where: { $0.neck != nil }) { showIntro() } else { ask() }
             }
         }
         showNag(nagger.visible)
-        showLive(liveOn && !paused && !blocked)
+        showLive(liveOn && !paused && !blocked && !busy)
         if !running { (livePanel?.contentView as? LiveView)?.show(nil, aspect: 4 / 3, slouching: nil) }
         // Covered by other windows: nothing to draw, so save the work.
         let watched = livePanel?.occlusionState.contains(.visible) ?? false
@@ -349,6 +438,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if blocked { setStatus("Camera blocked", "video.slash") }
         else if paused { setStatus("Paused", "pause.circle") }
+        else if busy, tiny != true { setStatus("Paused: \(quiet.label!)", "pause.circle") }
         else if posture == nil { setStatus("Can't see you", "person.slash") }
         else if slouching == nil { setStatus("Waiting for your first answer", "questionmark.circle") }
         else if slouching! { setStatus("Slouching", "exclamationmark.triangle.fill") }
@@ -366,7 +456,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showLive(_ show: Bool) {
         if show, livePanel == nil {
-            let view = LiveView(session: camera.session)
+            let view = liveView
+            camera.showPreview(true)
             // An ordinary window: other windows can cover it.
             // Titled, with the title bar hidden, so that macOS shows its resize arrows.
             let panel = NSWindow(contentRect: view.frame, styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -393,7 +484,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             panel.orderFrontRegardless()
             livePanel = panel
         } else if !show, let p = livePanel {
-            (p.contentView as? LiveView)?.preview?.session = nil
+            camera.showPreview(false)
+            p.contentView = nil
             p.orderOut(nil)
             p.setFrameAutosaveName("")
             livePanel = nil
@@ -409,11 +501,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showNag(_ show: Bool) {
         if show, nagPanel == nil {
-            nagPanel = App.nag(close: { self.nagger.close(now: uptime()); self.tick() },
+            nagPanel = busy ? App.tinyNag { self.nagger.close(now: uptime()); self.tick() } : App.nag(close: { self.nagger.close(now: uptime()); self.tick() },
                                wrong: { if let p = self.current(1.5) { self.learn(p, true) }
                                         self.nagger.close(now: uptime()); self.tick() })
             nagPanel?.orderFrontRegardless()
         } else if !show, let p = nagPanel { p.orderOut(nil); nagPanel = nil }
+    }
+    /// Calls and videos, if chosen. Asks macOS to keep it out of recordings; sharing one window or one app
+    /// leaves it out, sharing the whole screen can show it.
+    static func tinyNag(close: @escaping () -> Void) -> NSPanel {
+        let panel = makePanel("Sit upright", "", color: NSColor(red: 0.75, green: 0.13, blue: 0.13, alpha: 0.96), scale: 0,
+                              tiny: true, buttons: [])
+        panel.sharingType = .none
+        panel.contentView?.addGestureRecognizer(Click(close))
+        return panel
     }
     static func nag(close: @escaping () -> Void, wrong: @escaping () -> Void) -> NSPanel {
         makePanel("Sit upright", "This closes by itself when you do.", color: NSColor(red: 0.75, green: 0.13, blue: 0.13, alpha: 0.96),
@@ -424,7 +525,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: question
 
     private func ask() {
-        guard askPanel == nil, trainer == nil else { return }
+        guard askPanel == nil, trainer == nil, introPanel == nil, !busy else { return }
         nagger.update(slouching: nil, now: uptime())
         showNag(false)
         beforeAsking = current(6)
@@ -469,17 +570,33 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: guided training
 
-    @objc private func startTraining() {
-        guard trainer == nil else { return }
+    /// First start: nothing begins until they have read this and clicked.
+    private func showIntro() {
+        guard introPanel == nil, trainer == nil else { return }
+        offeredTraining = true
+        introPanel = App.intro(start: { self.begin(first: true) }, later: { self.stopTraining(); self.nextAsk = uptime() + 300 })
+        introPanel?.orderFrontRegardless()
+        tick()
+    }
+    static func intro(start: @escaping () -> Void, later: @escaping () -> Void) -> NSPanel {
+        makePanel("Show me your posture", "5 rounds: sit upright, then slouch. Each time you have 7 seconds to\nread and move, then hold still for 4. Your mouse isn't needed.",
+                  color: NSColor(red: 0.10, green: 0.22, blue: 0.42, alpha: 0.97), scale: 0.45,
+                  buttons: [BigButton("Start", primary: true, action: start), BigButton("Later", primary: false, action: later)])
+    }
+    @objc private func startTraining() { begin(first: false) }
+    private func begin(first: Bool) {
+        guard trainer == nil, !busy else { return }
         offeredTraining = true
         closeAsk()
-        trainer = Trainer(now: uptime())
+        closeChoice()
+        closeIntro()
+        trainer = Trainer(now: uptime(), first: first)
         trainPanel = App.training { self.stopTraining() }
         trainPanel?.orderFrontRegardless()
         tick()
     }
     static func training(stop: @escaping () -> Void) -> NSPanel {
-        makePanel("Sit upright", "Sit upright the way you want to\nRound 1 of 10, get ready", color: NSColor(red: 0.10, green: 0.40, blue: 0.22, alpha: 0.97),
+        makePanel("Sit upright", "Sit upright the way you want to\nGet ready", color: NSColor(red: 0.10, green: 0.40, blue: 0.22, alpha: 0.97),
                   scale: 0.45, buttons: [BigButton("Stop", primary: false, action: stop)])
     }
     private func trainStep(_ now: Double) {
@@ -495,14 +612,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let poses = ["Lean toward the screen", "Round your back", "Slide down in the chair", "Push your head forward", "Slump the way you usually do"]
         let pose = t.wantsUpright ? "Sit upright the way you want to" : poses[(t.round - 1) % poses.count]
         let state = current(1) == nil ? "I can't see your face"
-                  : t.needsDifference ? "too close to the last pose, change more" : "hold: \(t.countdown(now))"
+                  : t.needsDifference ? "too close to the last pose, change more"
+                  : t.reading(now) ? "get into position: \(t.countdown(now))" : "hold still: \(t.countdown(now))"
         (view.viewWithTag(1) as? NSTextField)?.stringValue = t.wantsUpright ? "Sit upright" : "Slouch"
-        (view.viewWithTag(2) as? NSTextField)?.stringValue = "\(pose)\nRound \(t.round) of \(Trainer.rounds), \(state)"
+        (view.viewWithTag(2) as? NSTextField)?.stringValue = "\(pose)\nRound \(t.round) of \(t.rounds), \(state)"
         view.layer?.backgroundColor = (t.wantsUpright ? NSColor(red: 0.10, green: 0.40, blue: 0.22, alpha: 0.97)
                                                       : NSColor(red: 0.62, green: 0.30, blue: 0.05, alpha: 0.97)).cgColor
     }
+    private func closeIntro() { introPanel?.orderOut(nil); introPanel = nil }
     private func stopTraining() {
         trainer = nil
+        closeIntro()
         trainPanel?.orderOut(nil)
         trainPanel = nil
         scheduleAsk()
@@ -523,10 +643,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         if blocked { add("Allow the camera in System Settings", #selector(openSettings)) }
         else {
-            if running, current(6) != nil { add("Ask me now", #selector(askNow)) }
-            if running, trainer == nil { add("Train: 10 upright, 10 slouched", #selector(startTraining)) }
+            if running, !busy, current(6) != nil { add("Ask me now", #selector(askNow)) }
+            if running, !busy, trainer == nil, introPanel == nil { add("Train: 10 upright, 10 slouched", #selector(startTraining)) }
             add(paused ? "Resume" : "Pause (camera off)", #selector(togglePause))
         }
+        add("Tiny popup during calls and videos", #selector(toggleTiny), on: tiny == true)
         add("Live view", #selector(toggleLive), on: liveOn)
         add("Open at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         add("Forget everything learned", #selector(forget))
@@ -535,6 +656,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(quit)
     }
     @objc private func askNow() { ask() }
+    @objc private func toggleTiny() { tiny = tiny != true; showNag(false); refresh() }
     @objc private func togglePause() { paused.toggle(); refresh() }
     @objc private func openSettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!)
@@ -567,7 +689,8 @@ app.setActivationPolicy(.accessory)
 if let i = CommandLine.arguments.firstIndex(of: "--render"), CommandLine.arguments.count > i + 1 {
     // Draws both panels to PNG files and exits. No camera.
     for (name, panel) in [("popup", App.nag(close: {}, wrong: {})), ("question", App.question(yes: {}, now: {}, skip: {})),
-                          ("training", App.training {})] {
+                          ("training", App.training {}), ("intro", App.intro(start: {}, later: {})),
+                          ("choice", App.choice { _ in }), ("tiny", App.tinyNag {})] {
         let v = panel.contentView!
         v.layoutSubtreeIfNeeded()
         let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
