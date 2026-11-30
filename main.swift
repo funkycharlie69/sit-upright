@@ -310,7 +310,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UserDefaults.standard.register(defaults: ["liveView": true])
         return UserDefaults.standard.bool(forKey: "liveView")
     }()
-    private var askedAt = 0.0, nextAsk = 0.0
+    private var askedAt = 0.0
     private var paused = false, locked = false, asleep = false, blocked = false
     private var status = "Starting"
 
@@ -319,7 +319,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let saved = try? JSONDecoder().decode(Learner.self, from: data) { learner = saved }
             else { try? FileManager.default.moveItem(at: file, to: file.appendingPathExtension("bad-\(Int(Date().timeIntervalSince1970))")) }
         }
-        scheduleAsk(launch: true)
         item.menu = NSMenu()
         item.menu?.delegate = self
         setStatus("Starting", "chair.fill")
@@ -367,7 +366,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Everything on screen goes away. A training or first start that was cut short is offered again later.
     private func goQuiet() {
         closeAsk()
-        if trainer != nil || introPanel != nil { stopTraining(); offeredTraining = false; nextAsk = uptime() + 60 }
+        if trainer != nil || introPanel != nil { stopTraining(); offeredTraining = false }
         closeChoice()
         showNag(false)
     }
@@ -416,18 +415,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             nagger.update(slouching: nil, now: now)
             if running { trainStep(now) } else { stopTraining() }
         } else if askPanel != nil {
-            // Ignored question: give up after a minute, unless nothing has been learned yet.
-            if !running || (posture == nil && now - askedAt > 20) || (now - askedAt > 60 && !learner.upright.isEmpty) {
+            // Ignored question: give up after a minute.
+            if !running || (posture == nil && now - askedAt > 20) || now - askedAt > 60 {
                 closeAsk()
-                nextAsk = now + (learner.upright.isEmpty ? 0 : 300)
             }
             nagger.update(slouching: nil, now: now)
         } else {
             nagger.update(slouching: running ? slouching : nil, now: now)
-            if running, !busy, choicePanel == nil, posture != nil, !nagger.visible, now >= nextAsk {
-                // No slouch learned with shoulders yet: start with the guided training, once.
-                if !offeredTraining, !learner.slouched.contains(where: { $0.neck != nil }) { showIntro() } else { ask() }
-            }
+            // Never asks by itself. Only the training is offered, once per launch, until a slouch is learned.
+            if running, !busy, choicePanel == nil, posture != nil, !nagger.visible, !offeredTraining,
+               !learner.slouched.contains(where: { $0.neck != nil }) { showIntro() }
         }
         showNag(nagger.visible)
         showLive(liveOn && !paused && !blocked && !busy)
@@ -440,7 +437,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else if paused { setStatus("Paused", "pause.circle") }
         else if busy, tiny != true { setStatus("Paused: \(quiet.label!)", "pause.circle") }
         else if posture == nil { setStatus("Can't see you", "person.slash") }
-        else if slouching == nil { setStatus("Waiting for your first answer", "questionmark.circle") }
+        else if slouching == nil { setStatus("Not trained yet, see the menu", "questionmark.circle") }
         else if slouching! { setStatus("Slouching", "exclamationmark.triangle.fill") }
         else { setStatus("Upright", "chair.fill") }
     }
@@ -531,7 +528,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         beforeAsking = current(6)
         askedAt = uptime()
         askPanel = App.question(yes: { self.answer(wasSlouched: false) }, now: { self.answer(wasSlouched: true) },
-                                skip: { self.closeAsk(); self.nextAsk = uptime() + 300; self.tick() })
+                                skip: { self.closeAsk(); self.tick() })
         askPanel?.orderFrontRegardless()
         tick()
     }
@@ -546,17 +543,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if wasSlouched, let before = beforeAsking { learn(before, false) }
         learn(p, true)                               // last, so it wins if the two are identical
         closeAsk()
-        scheduleAsk()
         tick()
     }
     private func closeAsk() { askPanel?.orderOut(nil); askPanel = nil; beforeAsking = nil }
-    /// At launch, right away if upright or slouched examples with shoulders are missing.
-    /// Then every 5 minutes up to 10 upright examples with shoulders, every 30 after that.
-    private func scheduleAsk(launch: Bool = false) {
-        let n = learner.upright.filter { $0.neck != nil }.count
-        let untrained = n == 0 || !learner.slouched.contains { $0.neck != nil }
-        nextAsk = uptime() + (launch && untrained ? 0 : n < 10 ? 300 : 1800)
-    }
     private func learn(_ p: Posture, _ isUpright: Bool) {
         learner.learn(p, isUpright: isUpright)
         save()
@@ -574,7 +563,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showIntro() {
         guard introPanel == nil, trainer == nil else { return }
         offeredTraining = true
-        introPanel = App.intro(start: { self.begin(first: true) }, later: { self.stopTraining(); self.nextAsk = uptime() + 300 })
+        introPanel = App.intro(start: { self.begin(first: true) }, later: { self.stopTraining() })
         introPanel?.orderFrontRegardless()
         tick()
     }
@@ -625,7 +614,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closeIntro()
         trainPanel?.orderOut(nil)
         trainPanel = nil
-        scheduleAsk()
     }
 
     // MARK: menu
@@ -679,7 +667,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closeAsk()
         stopTraining()
         offeredTraining = false
-        scheduleAsk(launch: true)
         tick()
     }
 }

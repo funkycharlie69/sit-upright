@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-30, v2.1
+- No more scheduled questions (was every 5 or 30 minutes). It learns from the training, the popup's "I am upright, learn this" and "Ask me now" in the menu. The training is offered once per launch until a slouch is learned.
+
 ## 2026-11-30, v2.0
 - Pauses by itself during calls and videos: camera off, popup, questions, training and live view hidden. Returns 5 s after. Call: another app uses the microphone (dictation apps and Siri ignored). Video: an app plays sound and one keeps the screen on. Read from CoreAudio's process list and the power assertion list. No new macOS permission. Checked with Chrome, Firefox and VLC.
 - Optional tiny popup for calls and videos. Asked once, after the first one that lasts a minute, and in the menu. sharingType .none; whole-screen sharing may still show it. In that mode the camera frame rate is left alone for the call app.
