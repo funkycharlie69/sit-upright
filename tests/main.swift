@@ -74,7 +74,10 @@ mv.update(3, now: 14); mv.update(3, now: 30); check(!mv.visible, "moving around:
 var lt = Nagger()
 for t in 0..<3600 { lt.update(1.9, now: Double(t)) }
 check(!lt.visible, "a little slouch for an hour: no popup")
-check(Nagger.isBig(2.1, already: false) && !Nagger.isBig(1.6, already: false) && Nagger.isBig(1.6, already: true), "big slouch: 2, then until 1.5")
+check(lt.isBig(2.1, already: false) && !lt.isBig(1.6, already: false) && lt.isBig(1.6, already: true), "big slouch: 2, then until 1.5")
+check((0...4).map { var s = Nagger(); s.sensitivity = $0; return s.big } == [3, 2.5, 2, 1.5, 1], "sensitivity: 5 steps, the default in the middle")
+var sh = Nagger(); sh.sensitivity = 4; sh.update(1.2, now: 0); sh.update(1.2, now: 17); check(sh.visible, "most sensitive: a small slouch opens it")
+var sl = Nagger(); sl.sensitivity = 0; sl.update(2.5, now: 0); sl.update(2.5, now: 17); check(!sl.visible, "least sensitive: 2.5 does not")
 var n = Nagger()
 n.update(3, now: -11); n.update(3, now: 5)
 check(!n.visible, "no popup for a short slouch")
@@ -90,7 +93,7 @@ n.update(3, now: 912); check(n.visible, "back after 10 minutes if still slouched
 n.update(nil, now: 913); check(!n.visible, "hides when you leave")
 var am = Learner(); check(am.amount(up) == nil, "no amount before training")
 am.learn(up, isUpright: true)
-check(am.amount(up) == 0 && am.amount(P(0.555, 0.3))! < 1 && am.amount(P(0.45, 0.3))! > Nagger.big, "amount: 0 upright, small for a small slouch, big for half a face lower")
+check(am.amount(up) == 0 && am.amount(P(0.555, 0.3))! < 1 && am.amount(P(0.45, 0.3))! > lt.big, "amount: 0 upright, small for a small slouch, big for half a face lower")
 
 // First start: slower, 5 rounds
 var fr = Trainer(now: 0, first: true)

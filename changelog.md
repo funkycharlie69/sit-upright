@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-30, v2.6
+- Sensitivity slider, 5 steps, on the first-start screen and in the menu. Sets how big a slouch opens the popup (amount 3, 2.5, 2, 1.5, 1; default 2, as before) and when the live view turns red.
+
 ## 2026-11-30, v2.5 (first GitHub release)
 - Setting "Stay on during calls (tiny popup)", off by default: camera and live view stay, slouching shows the tiny popup. No questions or training. The live view asks macOS to stay out of recordings during a call.
 

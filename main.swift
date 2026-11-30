@@ -97,6 +97,31 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
 
 // MARK: - Panels
 
+/// How big a slouch must be to open the popup: 5 steps.
+final class SensitivitySlider: NSStackView {
+    private var changed: (Int) -> Void = { _ in }
+    convenience init(_ value: Int, color: NSColor, size: CGFloat, width: CGFloat, changed: @escaping (Int) -> Void) {
+        func label(_ t: String) -> NSTextField {
+            let l = NSTextField(labelWithString: t)
+            l.font = .systemFont(ofSize: size)
+            l.textColor = color
+            return l
+        }
+        let slider = NSSlider(value: Double(value), minValue: 0, maxValue: 4, target: nil, action: nil)
+        if color == .white { slider.appearance = NSAppearance(named: .darkAqua) }
+        slider.numberOfTickMarks = 5
+        slider.allowsTickMarkValuesOnly = true
+        slider.widthAnchor.constraint(equalToConstant: width).isActive = true
+        slider.setAccessibilityLabel("Sensitivity")
+        self.init(views: [label("Popup: only big slouches"), slider, label("small ones too")])
+        spacing = 10
+        self.changed = changed
+        slider.target = self
+        slider.action = #selector(moved)
+    }
+    @objc private func moved(_ s: NSSlider) { changed(Int(s.doubleValue.rounded())) }
+}
+
 final class Click: NSClickGestureRecognizer {
     private var run: () -> Void = {}
     convenience init(_ run: @escaping () -> Void) {
@@ -130,7 +155,7 @@ final class BigButton: NSButton {
 }
 
 /// Floats over everything, full-screen apps included, without taking keyboard focus.
-func makePanel(_ title: String, _ detail: String, color: NSColor, scale: Double, tiny: Bool = false, buttons: [BigButton]) -> NSPanel {
+func makePanel(_ title: String, _ detail: String, color: NSColor, scale: Double, tiny: Bool = false, extra: NSView? = nil, buttons: [BigButton]) -> NSPanel {
     let screen = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
     let size = NSSize(width: max(680, screen.width * scale), height: max(340, screen.height * scale))
     let frame = tiny ? NSRect(x: screen.maxX - 156, y: screen.maxY - 52, width: 140, height: 36)   // top right corner
@@ -159,7 +184,7 @@ func makePanel(_ title: String, _ detail: String, color: NSColor, scale: Double,
     text.textColor = .white
     let row = NSStackView(views: buttons)
     row.spacing = 16
-    let stack = NSStackView(views: tiny ? [heading] : [heading, text, row])
+    let stack = NSStackView(views: tiny ? [heading] : [heading, text, extra, row].compactMap { $0 })
     stack.orientation = .vertical
     stack.spacing = 22
     stack.translatesAutoresizingMaskIntoConstraints = false
@@ -293,6 +318,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UserDefaults.standard.register(defaults: ["autoPause": true])
         return UserDefaults.standard.bool(forKey: "autoPause")
     }()
+    private var sensitivity: Int {
+        get { UserDefaults.standard.object(forKey: "sensitivity") as? Int ?? 2 }
+        set { UserDefaults.standard.set(newValue, forKey: "sensitivity"); nagger.sensitivity = newValue }
+    }
     /// During calls: false = camera off and nothing on screen, true = live view and tiny popup.
     private var duringCalls: Bool {
         get { UserDefaults.standard.bool(forKey: "duringCalls") }
@@ -316,6 +345,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let saved = try? JSONDecoder().decode(Learner.self, from: data) { learner = saved }
             else { try? FileManager.default.moveItem(at: file, to: file.appendingPathExtension("bad-\(Int(Date().timeIntervalSince1970))")) }
         }
+        nagger.sensitivity = sensitivity
         item.menu = NSMenu()
         item.menu?.delegate = self
         setStatus("Starting", "chair.fill")
@@ -400,7 +430,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tick()
         // Last second only, so the colour reacts right away.
         (livePanel?.contentView as? LiveView)?.show(s, aspect: aspect, slouching: current(1).flatMap { learner.isSlouching($0) },
-                                                      big: current(1).flatMap { learner.amount($0) }.map { Nagger.isBig($0, already: nagger.visible) } ?? false)
+                                                      big: current(1).flatMap { learner.amount($0) }.map { nagger.isBig($0, already: nagger.visible) } ?? false)
     }
     private func current(_ seconds: Double) -> Posture? {
         let t = uptime()
@@ -412,7 +442,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recent.removeAll { now - $0.t > 7 }
         let posture = current(nagger.visible ? 1.5 : 6) ?? current(6)
         let slouching = posture.flatMap { learner.isSlouching($0) }, amount = posture.flatMap { learner.amount($0) }
-        let big = amount.map { Nagger.isBig($0, already: nagger.visible) } ?? false
+        let big = amount.map { nagger.isBig($0, already: nagger.visible) } ?? false
 
         if choicePanel != nil, now >= choiceUntil || paused || locked || asleep { closeChoice() }   // ignored: asked again next time
         if introPanel != nil {
@@ -572,13 +602,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showIntro() {
         guard introPanel == nil, trainer == nil else { return }
         offeredTraining = true
-        introPanel = App.intro(start: { self.begin(first: true) }, later: { self.stopTraining() })
+        introPanel = App.intro(sensitivity, changed: { self.sensitivity = $0 }, start: { self.begin(first: true) }, later: { self.stopTraining() })
         introPanel?.orderFrontRegardless()
         tick()
     }
-    static func intro(start: @escaping () -> Void, later: @escaping () -> Void) -> NSPanel {
+    static func intro(_ sensitivity: Int, changed: @escaping (Int) -> Void, start: @escaping () -> Void, later: @escaping () -> Void) -> NSPanel {
         makePanel("Show me your posture", "5 rounds: sit upright, then slouch. Each time you have 7 seconds to\nread and move, then hold still for 4. Your mouse isn't needed.",
                   color: NSColor(red: 0.10, green: 0.22, blue: 0.42, alpha: 0.97), scale: 0.45,
+                  extra: SensitivitySlider(sensitivity, color: .white, size: 17, width: 220, changed: changed),
                   buttons: [BigButton("Start", primary: true, action: start), BigButton("Later", primary: false, action: later)])
     }
     @objc private func startTraining() { begin(first: false) }
@@ -644,6 +675,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if running, !busy, trainer == nil, introPanel == nil { add("Train: 10 upright, 10 slouched", #selector(startTraining)) }
             add(paused ? "Resume" : "Pause (camera off)", #selector(togglePause))
         }
+        let box = SensitivitySlider(sensitivity, color: .labelColor, size: 12, width: 110) { self.sensitivity = $0 }
+        box.edgeInsets = NSEdgeInsets(top: 4, left: 14, bottom: 6, right: 14)
+        box.frame.size = box.fittingSize
+        let sliderItem = NSMenuItem()
+        sliderItem.view = box
+        menu.addItem(sliderItem)
         add("Stay on during calls (tiny popup)", #selector(toggleCalls), on: duringCalls)
         add("Tiny popup during videos", #selector(toggleTiny), on: tiny == true)
         add("Live view", #selector(toggleLive), on: liveOn)
@@ -692,7 +729,7 @@ app.setActivationPolicy(.accessory)
 if let i = CommandLine.arguments.firstIndex(of: "--render"), CommandLine.arguments.count > i + 1 {
     // Draws both panels to PNG files and exits. No camera.
     for (name, panel) in [("popup", App.nag(close: {}, wrong: {})), ("question", App.question(yes: {}, now: {}, skip: {})),
-                          ("training", App.training {}), ("intro", App.intro(start: {}, later: {})),
+                          ("training", App.training {}), ("intro", App.intro(2, changed: { _ in }, start: {}, later: {})),
                           ("choice", App.choice { _ in }), ("tiny", App.tinyNag {})] {
         let v = panel.contentView!
         v.layoutSubtreeIfNeeded()

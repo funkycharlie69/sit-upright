@@ -192,15 +192,18 @@ struct Nagger {
     private(set) var visible = false
     private var badSince: Double?, goodSince: Double?, restUntil = 0.0
     /// Better to miss a small slouch than to bother someone for nothing. In a slouch: until it drops below `low`.
-    static let big = 2.0, low = 1.5
+    /// `sensitivity` 0 to 4 sets it: 3 (only the biggest slouches), 2.5, 2, 1.5, 1 (small ones too).
+    var sensitivity = 2
+    var big: Double { 3 - 0.5 * Double(min(4, max(0, sensitivity))) }
+    var low: Double { big * 0.75 }
     /// Seconds between two popups: after one closes by itself, and after Close.
     static let rest = 300.0, closed = 600.0
-    static func isBig(_ amount: Double, already: Bool) -> Bool { amount > (already ? low : big) }
+    func isBig(_ amount: Double, already: Bool) -> Bool { amount > (already ? low : big) }
 
     /// amount == nil: nobody in view, or nothing learned yet.
     mutating func update(_ amount: Double?, now: Double) {
         guard let amount else { hide(now); badSince = nil; goodSince = nil; return }
-        if Self.isBig(amount, already: badSince != nil || visible) {
+        if isBig(amount, already: badSince != nil || visible) {
             goodSince = nil
             badSince = badSince ?? now
             if now - badSince! >= Self.wait, now >= restUntil { visible = true }
