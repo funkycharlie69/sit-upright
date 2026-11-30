@@ -1,8 +1,24 @@
 # Sit Upright
 
-A free menu bar app for Mac that opens a big red popup when you slouch, and closes it when you sit up.
+A free Mac app that opens a big red popup when you slouch, and closes it when you sit up. It runs only on your Mac: no video is saved or sent.
+
+I used it for half a day and my back muscles are already feeling the work. I was a professional sloucher 🫠
 
 ![The same person upright in green and slouching in red](docs/hero.jpg)
+
+## Nobody else sees you
+
+![The camera picture stays on your Mac](docs/nobody.jpg)
+
+Everything happens on your Mac. The app looks at the camera live, checks if you are upright, then forgets the picture, like a mirror.
+
+- No photo or video is ever saved.
+- Nothing is sent anywhere. There is no server, no account, and no code in the app that goes on the internet.
+- The only things it keeps are on your Mac: up to five numbers for each pose you teach it (head height, head size, head tilt, neck length, shoulder tilt), plus settings like the size of the preview window.
+- The numbers are in `~/Library/Application Support/SitUpright/learned.json`. "Forget everything learned" in the menu erases them.
+- It works with your wifi off.
+
+## What it does
 
 - **Popup:** opens after about 6 seconds of slouching, closes about 1 second after you sit up. Close it by hand and it stays quiet for 10 minutes, or until you sit up and slouch again.
 - **Training:** you hold 10 upright poses and 10 slouched ones. The app captures them without a click.
@@ -24,12 +40,6 @@ To build it yourself you need Apple's Command Line Tools (`xcode-select --instal
 ```
 
 This runs the tests, builds the universal app and installs it in `~/Applications`.
-
-## Privacy
-
-All detection runs on your Mac with Apple's Vision framework. The app has no network code and never writes an image to disk. For each example it saves up to five numbers (head height, head size, head tilt, neck length, shoulder tilt) in `~/Library/Application Support/SitUpright/learned.json`. "Forget everything learned" in the menu clears them.
-
-![The contents of learned.json are numbers](docs/privacy.jpg)
 
 ## How it decides
 

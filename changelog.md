@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30, v1.6
+- Plain-language privacy: README, camera permission prompt, launch images and video.
+- Checked: face, outline and hand detection give the same verdicts with all network access blocked (sandbox-exec, deny network).
+
 ## 2026-11-30, v1.5
 - New original app icon (icon.swift). The old one used an SF Symbol, which Apple's license does not allow for icons.
 - Open-source preparation: MIT license, README, docs images. launch/ and tasks/ stay out of git.
