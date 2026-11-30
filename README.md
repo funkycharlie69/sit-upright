@@ -48,7 +48,7 @@ This runs the tests, builds the universal app and installs it in `~/Applications
 3. A raised hand means shoulders are ignored for that frame, because a forearm looks like a raised shoulder.
 4. The posture is compared with your examples. It is a slouch if the nearest example is a slouched one, or if your head is clearly lower, closer or shorter-necked than every upright example.
 
-The logic is in `Posture.swift`, the app in `main.swift`: 844 lines, no dependencies.
+The logic is in `Posture.swift`, the app in `main.swift`: 846 lines, no dependencies.
 
 ## Limits
 

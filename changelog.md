@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-30, v1.7
+- Launch option for demos: `open -a "Sit Upright" --args -liveOnTop YES` keeps the live view above full-screen apps. Off by default.
+
 ## 2026-11-30, v1.6
 - Plain-language privacy: README, camera permission prompt, launch images and video.
 - Checked: face, outline and hand detection give the same verdicts with all network access blocked (sandbox-exec, deny network).

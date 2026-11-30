@@ -378,8 +378,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             panel.titlebarAppearsTransparent = true
             panel.titlebarSeparatorStyle = .none
             for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { panel.standardWindowButton(b)?.isHidden = true }
-            panel.level = .normal
-            panel.collectionBehavior = [.canJoinAllSpaces]
+            // "open --args -liveOnTop YES" keeps it above everything, full-screen apps included (for demos).
+            let onTop = UserDefaults.standard.bool(forKey: "liveOnTop")
+            panel.level = onTop ? .floating : .normal
+            panel.collectionBehavior = onTop ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.canJoinAllSpaces]
             panel.contentAspectRatio = LiveView.size
             panel.contentMinSize = NSSize(width: 96, height: 72)
             panel.contentMaxSize = NSSize(width: 960, height: 720)
