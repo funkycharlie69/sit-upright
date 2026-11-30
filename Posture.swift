@@ -210,7 +210,7 @@ struct Nagger {
         } else {
             badSince = nil
             goodSince = goodSince ?? now
-            if now - goodSince! >= 1 { hide(now) }
+            if now - goodSince! >= 0.3 { hide(now) }   // gone as soon as you are upright
         }
     }
     private mutating func hide(_ now: Double) {
@@ -239,6 +239,11 @@ struct Trainer {
     var round: Int { step / 2 + 1 }
     var done: Bool { step >= rounds * 2 }
     func reading(_ now: Double) -> Bool { now - started < read }
+    /// What is left of the current part, 1 to 0.
+    func left(_ now: Double) -> Double {
+        let whole = reading(now) ? read : hold, end = started + read + (reading(now) ? 0 : hold)
+        return min(1, max(0, (end - now) / whole))
+    }
     func countdown(_ now: Double) -> Int { max(0, Int((started + read + (reading(now) ? 0 : hold) - now).rounded(.up))) }
 
     /// `posture`: median of the last second. Returns an example to learn when a pose is captured.

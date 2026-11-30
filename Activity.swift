@@ -65,19 +65,17 @@ enum Activity {
 
 /// Goes quiet at once, comes back after 5 seconds without a call or a video.
 struct Quiet {
-    private(set) var label: String?, call = false, lasted = 0.0
-    private var since = 0.0, lastSeen = 0.0
+    private(set) var label: String?, call = false
+    private var lastSeen = 0.0
     /// Returns true when it starts or ends, or when a video becomes a call. A call stays one until quiet ends.
     mutating func update(_ seen: Activity?, now: Double) -> Bool {
         let was = label != nil, wasCall = call
         if let seen {
-            if !was { since = now }
             if case .call = seen { call = true; label = seen.label } else if !call { label = seen.label }
             lastSeen = now
         } else if was, now - lastSeen >= 5 {
             label = nil
             call = false
-            lasted = lastSeen - since
         }
         return was != (label != nil) || wasCall != call
     }

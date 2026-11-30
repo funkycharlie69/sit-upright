@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30, v3.0
+- New look: dark frosted cards, red glass for the slouch popup, one green, orange and red everywhere, SF Pro with rounded headlines. UI code is now in UI.swift.
+- Popup: 40% of the screen wide (was 65% by 65%), two big buttons of the same size, "I'm upright" and "Close". Fades in over 0.12 s, disappears with no animation.
+- Closes faster once upright: looks at the last 0.6 s (was 1.5) and waits 0.3 s (was 1). Not measured live yet.
+- Training and first start show the live outline, a countdown ring and one dot per round. The live view window closes meanwhile.
+- Tiny popup is a red pill. Live view: thin border, status dot, finer dots, orange added.
+- Menu: short, with a Settings submenu. "Ask me now" is "Correct it". The "I paused during that" question is gone.
+
 ## 2026-11-30, v2.6
 - Sensitivity slider, 5 steps, on the first-start screen and in the menu. Sets how big a slouch opens the popup (amount 3, 2.5, 2, 1.5, 1; default 2, as before) and when the live view turns red.
 

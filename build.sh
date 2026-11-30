@@ -8,7 +8,7 @@ mkdir -p build
 swiftc -O Posture.swift Activity.swift tests/main.swift -o build/tests
 build/tests ${1:+"$1"}
 for arch in arm64 x86_64; do
-  swiftc -O -target $arch-apple-macosx$MIN Posture.swift Activity.swift main.swift -o build/SitUpright-$arch
+  swiftc -O -target $arch-apple-macosx$MIN Posture.swift Activity.swift UI.swift main.swift -o build/SitUpright-$arch
 done
 lipo -create build/SitUpright-arm64 build/SitUpright-x86_64 -output build/SitUpright
 APP="build/Sit Upright.app"
@@ -30,14 +30,17 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleExecutable</key><string>SitUpright</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.6</string>
-<key>CFBundleVersion</key><string>17</string>
+<key>CFBundleShortVersionString</key><string>3.0</string>
+<key>CFBundleVersion</key><string>18</string>
 <key>LSMinimumSystemVersion</key><string>$MIN</string>
 <key>LSUIElement</key><true/>
 <key>NSCameraUsageDescription</key><string>Sit Upright looks at your posture live, on this Mac only. No photo or video is saved or sent. Nobody else can see you.</string>
 </dict></plist>
 P
-codesign -s - --force --deep "$APP"
+# With a Developer ID certificate: signed for distribution. Without one: ad-hoc, for this Mac.
+ID=$(security find-identity -v -p codesigning | awk '/Developer ID Application/ {print $2; exit}')
+if [ -n "$ID" ]; then codesign -s "$ID" --force --options runtime --timestamp --entitlements entitlements.plist "$APP"
+else codesign -s - --force --deep "$APP"; fi
 rm -f build/Sit-Upright.zip
 ditto -c -k --keepParent "$APP" build/Sit-Upright.zip
 mkdir -p ~/Applications

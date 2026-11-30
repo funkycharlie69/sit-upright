@@ -95,207 +95,6 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 }
 
-// MARK: - Panels
-
-/// How big a slouch must be to open the popup: 5 steps.
-final class SensitivitySlider: NSStackView {
-    private var changed: (Int) -> Void = { _ in }
-    convenience init(_ value: Int, color: NSColor, size: CGFloat, width: CGFloat, changed: @escaping (Int) -> Void) {
-        func label(_ t: String) -> NSTextField {
-            let l = NSTextField(labelWithString: t)
-            l.font = .systemFont(ofSize: size)
-            l.textColor = color
-            return l
-        }
-        let slider = NSSlider(value: Double(value), minValue: 0, maxValue: 4, target: nil, action: nil)
-        if color == .white { slider.appearance = NSAppearance(named: .darkAqua) }
-        slider.numberOfTickMarks = 5
-        slider.allowsTickMarkValuesOnly = true
-        slider.widthAnchor.constraint(equalToConstant: width).isActive = true
-        slider.setAccessibilityLabel("Sensitivity")
-        self.init(views: [label("Popup: only big slouches"), slider, label("small ones too")])
-        spacing = 10
-        self.changed = changed
-        slider.target = self
-        slider.action = #selector(moved)
-    }
-    @objc private func moved(_ s: NSSlider) { changed(Int(s.doubleValue.rounded())) }
-}
-
-final class Click: NSClickGestureRecognizer {
-    private var run: () -> Void = {}
-    convenience init(_ run: @escaping () -> Void) {
-        self.init(target: nil, action: nil)
-        self.run = run
-        target = self
-        action = #selector(fire)
-    }
-    @objc private func fire() { run() }
-}
-
-final class BigButton: NSButton {
-    private var action_: () -> Void = {}
-    convenience init(_ title: String, primary: Bool, action: @escaping () -> Void) {
-        self.init(frame: .zero)
-        action_ = action
-        isBordered = false
-        wantsLayer = true
-        layer?.cornerRadius = 12
-        layer?.backgroundColor = primary ? NSColor.white.cgColor : NSColor.white.withAlphaComponent(0.2).cgColor
-        attributedTitle = NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 20, weight: .semibold),
-            .foregroundColor: primary ? NSColor.black : NSColor.white])
-        target = self
-        self.action = #selector(fire)
-        heightAnchor.constraint(equalToConstant: 56).isActive = true
-        widthAnchor.constraint(equalToConstant: attributedTitle.size().width + 56).isActive = true
-    }
-    @objc private func fire() { action_() }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
-/// Floats over everything, full-screen apps included, without taking keyboard focus.
-func makePanel(_ title: String, _ detail: String, color: NSColor, scale: Double, tiny: Bool = false, extra: NSView? = nil, buttons: [BigButton]) -> NSPanel {
-    let screen = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-    let size = NSSize(width: max(680, screen.width * scale), height: max(340, screen.height * scale))
-    let frame = tiny ? NSRect(x: screen.maxX - 156, y: screen.maxY - 52, width: 140, height: 36)   // top right corner
-                     : NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height)
-    let panel = NSPanel(contentRect: frame,
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    panel.level = .screenSaver
-    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    panel.hidesOnDeactivate = false
-    panel.isReleasedWhenClosed = false
-    panel.isOpaque = false
-    panel.backgroundColor = .clear
-    let view = NSView(frame: NSRect(origin: .zero, size: frame.size))
-    view.wantsLayer = true
-    view.layer?.backgroundColor = color.cgColor
-    view.layer?.cornerRadius = tiny ? 10 : 28
-    let heading = NSTextField(labelWithString: title)
-    heading.tag = 1
-    heading.font = .systemFont(ofSize: tiny ? 15 : max(44, size.width / 15), weight: .bold)
-    heading.textColor = .white
-    let text = NSTextField(labelWithString: detail)
-    text.tag = 2
-    text.alignment = .center
-    text.maximumNumberOfLines = 2
-    text.font = .systemFont(ofSize: 20)
-    text.textColor = .white
-    let row = NSStackView(views: buttons)
-    row.spacing = 16
-    let stack = NSStackView(views: tiny ? [heading] : [heading, text, extra, row].compactMap { $0 })
-    stack.orientation = .vertical
-    stack.spacing = 22
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(stack)
-    NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                                 stack.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
-    panel.contentView = view
-    return panel
-}
-
-// MARK: - Live view
-
-/// Mirrored camera picture with the silhouette, face points, shoulder line and hands on top.
-final class LiveView: NSView {
-    private let person = CALayer(), lineLayer = CAShapeLayer(), dots = CAShapeLayer(), hands = CAShapeLayer()
-    static let size = NSSize(width: 144, height: 108)
-    var preview: AVCaptureVideoPreviewLayer?
-
-    init(session: AVCaptureSession?) {
-        super.init(frame: NSRect(origin: .zero, size: Self.size))
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.black.cgColor
-        layer?.masksToBounds = true
-        if let session {
-            let p = AVCaptureVideoPreviewLayer(session: session)
-            p.videoGravity = .resizeAspectFill
-            layer?.addSublayer(p)
-            preview = p
-        }
-        person.transform = CATransform3DMakeScale(-1, 1, 1)   // mirrored, like the picture
-        layer?.addSublayer(person)
-        lineLayer.fillColor = nil
-        lineLayer.lineWidth = 1.5
-        hands.fillColor = NSColor.systemBlue.cgColor
-        [lineLayer, dots, hands].forEach { layer?.addSublayer($0) }
-        show(nil, aspect: 4 / 3, slouching: nil)
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ([preview, lineLayer, dots, hands] as [CALayer?]).forEach { $0?.frame = bounds }
-        CATransaction.commit()
-    }
-
-    // Double arrows near the edges.
-    private static let edge: CGFloat = 6
-    override var mouseDownCanMoveWindow: Bool { true }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self))
-    }
-    override func mouseMoved(with event: NSEvent) { setCursor(event) }
-    override func mouseEntered(with event: NSEvent) { setCursor(event) }
-    override func cursorUpdate(with event: NSEvent) { setCursor(event) }
-    override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
-    private func setCursor(_ event: NSEvent) {
-        Self.position(convert(event.locationInWindow, from: nil), in: bounds)
-            .map { NSCursor.frameResize(position: $0, directions: .all).set() } ?? NSCursor.arrow.set()
-    }
-    static func position(_ p: NSPoint, in b: NSRect) -> NSCursor.FrameResizePosition? {
-        let left = p.x < b.minX + edge, right = p.x > b.maxX - edge, bottom = p.y < b.minY + edge, top = p.y > b.maxY - edge
-        switch (left, right, bottom, top) {
-        case (true, _, true, _): return .bottomLeft
-        case (true, _, _, true): return .topLeft
-        case (_, true, true, _): return .bottomRight
-        case (_, true, _, true): return .topRight
-        case (true, _, _, _): return .left
-        case (_, true, _, _): return .right
-        case (_, _, true, _): return .bottom
-        case (_, _, _, true): return .top
-        default: return nil
-        }
-    }
-
-    /// Green upright, orange a little slouched (silent), red a big slouch.
-    func show(_ s: Sighting?, aspect: CGFloat, slouching: Bool?, big: Bool = true) {
-        let verdict = (slouching.map { !$0 ? NSColor.systemGreen : big ? .systemRed : .systemOrange } ?? .systemGray).usingColorSpace(.deviceRGB)!
-        let color = verdict.cgColor
-        let bottomLeft = mirrored(CGPoint(x: 1, y: 0), aspect: aspect, in: bounds.size)
-        let topRight = mirrored(CGPoint(x: 0, y: 1), aspect: aspect, in: bounds.size)
-        let fill = s?.silhouette?.image(red: verdict.redComponent, green: verdict.greenComponent, blue: verdict.blueComponent, alpha: 0.4)
-        let line = CGMutablePath(), points = CGMutablePath(), joints = CGMutablePath()
-        if let s {
-            func dot(_ p: CGPoint, _ r: CGFloat, in points: CGMutablePath) {
-                let c = mirrored(p, aspect: aspect, in: bounds.size)
-                points.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
-            }
-            let r = max(0.8, bounds.width / 180)
-            s.points.forEach { dot($0, r, in: points) }
-            s.shoulders.forEach { dot($0, r * 3, in: points) }
-            s.hands.forEach { dot($0, r * 1.5, in: joints) }
-            if s.shoulders.count == 2 {
-                line.addLines(between: s.shoulders.map { mirrored($0, aspect: aspect, in: bounds.size) })
-            }
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        person.frame = CGRect(x: bottomLeft.x, y: bottomLeft.y, width: topRight.x - bottomLeft.x, height: topRight.y - bottomLeft.y)
-        person.contents = fill
-        lineLayer.path = line
-        dots.path = points
-        hands.path = joints
-        lineLayer.strokeColor = color
-        dots.fillColor = color
-        CATransaction.commit()
-    }
-}
-
 // MARK: - App
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -309,8 +108,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var beforeAsking: Posture?
     private var livePanel: NSWindow?
     private lazy var liveView = LiveView(session: camera.session)
-    private var trainer: Trainer?, trainPanel: NSPanel?, offeredTraining = false
-    private var introPanel: NSPanel?, choicePanel: NSPanel?, choiceUntil = 0.0
+    private var trainer: Trainer?, lesson: LessonCard?, offeredTraining = false
+    private var introOpen = false
     private var quiet = Quiet(), detecting = false, lookedAt = 0.0
     private let detector = DispatchQueue(label: "activity", qos: .utility)
     /// "open --args -autoPause NO" ignores calls and videos (for demos: a screen recording uses the microphone).
@@ -327,9 +126,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         get { UserDefaults.standard.bool(forKey: "duringCalls") }
         set { UserDefaults.standard.set(newValue, forKey: "duringCalls") }
     }
-    /// During videos: nil = never chosen (camera off), false = camera off, true = tiny popup.
-    private var tiny: Bool? {
-        get { UserDefaults.standard.object(forKey: "tinyPopup") as? Bool }
+    /// During videos: false = camera off, true = tiny popup.
+    private var tiny: Bool {
+        get { UserDefaults.standard.bool(forKey: "tinyPopup") }
         set { UserDefaults.standard.set(newValue, forKey: "tinyPopup") }
     }
     private var liveOn: Bool = {
@@ -378,7 +177,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var busy: Bool { quiet.label != nil }
     private var running: Bool { !paused && !locked && !asleep && !blocked && !hushed }
     /// A call or a video is on, and the settings say to stay off.
-    private var hushed: Bool { busy && (quiet.call ? !duringCalls : tiny != true) }
+    private var hushed: Bool { busy && (quiet.call ? !duringCalls : !tiny) }
 
     /// Calls and videos. Off the main thread, in case the audio system is slow to answer.
     private func lookAround() {
@@ -391,9 +190,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async {
                 self.detecting = false
                 let now = uptime()
-                let wasCall = self.quiet.call
                 guard self.quiet.update(seen, now: now) else { return }
-                if self.busy { self.goQuiet() } else if self.quiet.lasted >= 60, !wasCall { self.offerChoice(now) }
+                if self.busy { self.goQuiet() }
                 self.refresh()
             }
         }
@@ -401,23 +199,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Everything on screen goes away. A training or first start that was cut short is offered again later.
     private func goQuiet() {
         closeAsk()
-        if trainer != nil || introPanel != nil { stopTraining(); offeredTraining = false }
-        closeChoice()
+        if lesson != nil { stopTraining(); offeredTraining = false }
         showNag(false)
-    }
-    /// After the first video, once: what to do next time. Until then, camera off.
-    private func offerChoice(_ now: Double) {
-        guard tiny == nil, !paused, !locked, !asleep, !blocked, choicePanel == nil else { return }
-        choiceUntil = now + 60
-        choicePanel = App.choice { self.tiny = $0; self.closeChoice(); self.refresh() }
-        choicePanel?.orderFrontRegardless()
-    }
-    private func closeChoice() { choicePanel?.orderOut(nil); choicePanel = nil }
-    static func choice(_ done: @escaping (Bool) -> Void) -> NSPanel {
-        makePanel("I paused during that", "Next video: stay off, or show a tiny popup when you slouch?\nFor calls, see the menu.",
-                  color: NSColor(red: 0.10, green: 0.22, blue: 0.42, alpha: 0.97), scale: 0.45,
-                  buttons: [BigButton("Stay off", primary: true, action: { done(false) }),
-                            BigButton("Tiny popup", primary: false, action: { done(true) })])
     }
     private func refresh() {
         recent = []
@@ -429,8 +212,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let s { recent.append((uptime(), s.posture)) }
         tick()
         // Last second only, so the colour reacts right away.
-        (livePanel?.contentView as? LiveView)?.show(s, aspect: aspect, slouching: current(1).flatMap { learner.isSlouching($0) },
-                                                      big: current(1).flatMap { learner.amount($0) }.map { nagger.isBig($0, already: nagger.visible) } ?? false)
+        guard livePanel != nil || lesson != nil else { return }
+        liveView.show(s, aspect: aspect, slouching: current(1).flatMap { learner.isSlouching($0) },
+                      big: current(1).flatMap { learner.amount($0) }.map { nagger.isBig($0, already: nagger.visible) } ?? false,
+                      tint: trainer.map { $0.wantsUpright ? Style.green : Style.orange } ?? (introOpen ? Style.green : nil))
     }
     private func current(_ seconds: Double) -> Posture? {
         let t = uptime()
@@ -440,12 +225,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func tick() {
         let now = uptime()
         recent.removeAll { now - $0.t > 7 }
-        let posture = current(nagger.visible ? 1.5 : 6) ?? current(6)
+        // Popup open: the last 0.6 s, to close as soon as you are upright.
+        let posture = (nagger.visible ? current(0.6) ?? current(1.5) : nil) ?? current(6)
         let slouching = posture.flatMap { learner.isSlouching($0) }, amount = posture.flatMap { learner.amount($0) }
         let big = amount.map { nagger.isBig($0, already: nagger.visible) } ?? false
 
-        if choicePanel != nil, now >= choiceUntil || paused || locked || asleep { closeChoice() }   // ignored: asked again next time
-        if introPanel != nil {
+        if introOpen {
             nagger.update(nil, now: now)
             if !running { stopTraining(); offeredTraining = false }
         } else if trainer != nil {
@@ -460,16 +245,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             nagger.update(running ? amount : nil, now: now)
             // Never asks by itself. Only the training is offered, once per launch, until a slouch is learned.
-            if running, !busy, choicePanel == nil, posture != nil, !nagger.visible, !offeredTraining,
+            if running, !busy, posture != nil, !nagger.visible, !offeredTraining,
                !learner.slouched.contains(where: { $0.neck != nil }) { showIntro() }
         }
         showNag(nagger.visible)
-        showLive(liveOn && !paused && !blocked && (!busy || quiet.call && duringCalls))
+        showLive(liveOn && lesson == nil && !paused && !blocked && (!busy || quiet.call && duringCalls))
         livePanel?.sharingType = busy ? .none : .readOnly   // asks macOS to keep it out of recordings during a call
-        if !running { (livePanel?.contentView as? LiveView)?.show(nil, aspect: 4 / 3, slouching: nil) }
+        if !running { liveView.show(nil, aspect: 4 / 3, slouching: nil) }
         // Covered by other windows: nothing to draw, so save the work.
-        let watched = livePanel?.occlusionState.contains(.visible) ?? false
-        camera.set(interval: watched ? 0.2 : nagger.visible || askPanel != nil || trainer != nil ? 0.25 : 2, landmarks: watched)
+        let watched = lesson != nil || livePanel?.occlusionState.contains(.visible) ?? false
+        camera.set(interval: nagger.visible ? 0.14 : watched ? 0.2 : askPanel != nil ? 0.25 : 2, landmarks: watched)
 
         if blocked { setStatus("Camera blocked", "video.slash") }
         else if paused { setStatus("Paused", "pause.circle") }
@@ -493,6 +278,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showLive(_ show: Bool) {
         if show, livePanel == nil {
             let view = liveView
+            view.frame = NSRect(origin: .zero, size: LiveView.size)
+            view.layer?.cornerRadius = 0   // the window rounds its own corners
             camera.showPreview(true)
             // An ordinary window: other windows can cover it.
             // Titled, with the title bar hidden, so that macOS shows its resize arrows.
@@ -537,45 +324,38 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showNag(_ show: Bool) {
         if show, nagPanel == nil {
-            nagPanel = busy ? App.tinyNag { self.nagger.close(now: uptime()); self.tick() } : App.nag(close: { self.nagger.close(now: uptime()); self.tick() },
-                               wrong: { if let p = self.current(1.5) { self.learn(p, true) }
-                                        self.nagger.close(now: uptime()); self.tick() })
-            nagPanel?.orderFrontRegardless()
+            let close = { self.nagger.close(now: uptime()); self.tick() }
+            let panel = busy ? pill("Sit upright", tint: App.red, click: close) : App.nag(close: close, wrong: {
+                if let p = self.current(0.6) ?? self.current(1.5) { self.learn(p, true) }
+                close()
+            })
+            nagPanel = panel
+            present(panel)
         } else if !show, let p = nagPanel { p.orderOut(nil); nagPanel = nil }
     }
-    /// Calls and videos, if chosen. Asks macOS to keep it out of recordings; sharing one window or one app
-    /// leaves it out, sharing the whole screen can show it.
-    static func tinyNag(close: @escaping () -> Void) -> NSPanel {
-        let panel = makePanel("Sit upright", "", color: NSColor(red: 0.75, green: 0.13, blue: 0.13, alpha: 0.96), scale: 0,
-                              tiny: true, buttons: [])
-        panel.sharingType = .none
-        panel.contentView?.addGestureRecognizer(Click(close))
-        return panel
-    }
+    static let red = NSColor(red: 0.74, green: 0.10, blue: 0.09, alpha: 0.82)   // over glass
     static func nag(close: @escaping () -> Void, wrong: @escaping () -> Void) -> NSPanel {
-        makePanel("Sit upright", "This closes by itself when you do.", color: NSColor(red: 0.75, green: 0.13, blue: 0.13, alpha: 0.96),
-                  scale: 0.65, buttons: [BigButton("Close", primary: true, action: close),
-                                         BigButton("I am upright, learn this", primary: false, action: wrong)])
+        messageCard("Sit upright", "Closes by itself when you do.", scale: 0.4, tint: red,
+                    buttons: [BigButton("I\u{2019}m upright", primary: true, action: wrong), BigButton("Close", primary: false, action: close)])
     }
 
     // MARK: question
 
     private func ask() {
-        guard askPanel == nil, trainer == nil, introPanel == nil, !busy else { return }
+        guard askPanel == nil, lesson == nil, !busy else { return }
         nagger.update(nil, now: uptime())
         showNag(false)
         beforeAsking = current(6)
         askedAt = uptime()
         askPanel = App.question(yes: { self.answer(wasSlouched: false) }, now: { self.answer(wasSlouched: true) },
                                 skip: { self.closeAsk(); self.tick() })
-        askPanel?.orderFrontRegardless()
+        present(askPanel!)
         tick()
     }
     static func question(yes: @escaping () -> Void, now: @escaping () -> Void, skip: @escaping () -> Void) -> NSPanel {
-        makePanel("Are you sitting upright?", "If not, sit upright first, then click \u{201C}Now I am\u{201D}.",
-                  color: NSColor(red: 0.10, green: 0.22, blue: 0.42, alpha: 0.97), scale: 0.45,
-                  buttons: [BigButton("Yes", primary: true, action: yes), BigButton("Now I am", primary: true, action: now),
-                            BigButton("Not now", primary: false, action: skip)])
+        messageCard("Are you sitting upright?", "If not, sit upright first, then click \u{201C}Now I am\u{201D}.", scale: 0.3,
+                    buttons: [BigButton("Yes", primary: true, action: yes), BigButton("Now I am", primary: true, action: now),
+                              BigButton("Not now", primary: false, action: skip)])
     }
     private func answer(wasSlouched: Bool) {
         guard let p = current(1.5) else { return }   // face not visible: keep asking
@@ -600,33 +380,31 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// First start: nothing begins until they have read this and clicked.
     private func showIntro() {
-        guard introPanel == nil, trainer == nil else { return }
+        guard lesson == nil else { return }
         offeredTraining = true
-        introPanel = App.intro(sensitivity, changed: { self.sensitivity = $0 }, start: { self.begin(first: true) }, later: { self.stopTraining() })
-        introPanel?.orderFrontRegardless()
+        open(LessonCard.intro(live: liveView, sensitivity: sensitivity, changed: { self.sensitivity = $0 },
+                              start: { self.begin(first: true) }, later: { self.stopTraining(); self.tick() }))
+        introOpen = true
         tick()
     }
-    static func intro(_ sensitivity: Int, changed: @escaping (Int) -> Void, start: @escaping () -> Void, later: @escaping () -> Void) -> NSPanel {
-        makePanel("Show me your posture", "5 rounds: sit upright, then slouch. Each time you have 7 seconds to\nread and move, then hold still for 4. Your mouse isn't needed.",
-                  color: NSColor(red: 0.10, green: 0.22, blue: 0.42, alpha: 0.97), scale: 0.45,
-                  extra: SensitivitySlider(sensitivity, color: .white, size: 17, width: 220, changed: changed),
-                  buttons: [BigButton("Start", primary: true, action: start), BigButton("Later", primary: false, action: later)])
+    /// The live view moves into the card, and its window closes meanwhile.
+    private func open(_ make: @autoclosure () -> LessonCard) {
+        showLive(false)
+        let card = make()
+        lesson = card
+        camera.showPreview(true)
+        present(card.panel)
     }
     @objc private func startTraining() { begin(first: false) }
     private func begin(first: Bool) {
         guard trainer == nil, !busy else { return }
         offeredTraining = true
         closeAsk()
-        closeChoice()
-        closeIntro()
-        trainer = Trainer(now: uptime(), first: first)
-        trainPanel = App.training { self.stopTraining() }
-        trainPanel?.orderFrontRegardless()
+        stopTraining()
+        let t = Trainer(now: uptime(), first: first)
+        trainer = t
+        open(LessonCard.training(live: liveView, rounds: t.rounds, stop: { self.stopTraining(); self.tick() }))
         tick()
-    }
-    static func training(stop: @escaping () -> Void) -> NSPanel {
-        makePanel("Sit upright", "Sit upright the way you want to\nGet ready", color: NSColor(red: 0.10, green: 0.40, blue: 0.22, alpha: 0.97),
-                  scale: 0.45, buttons: [BigButton("Stop", primary: false, action: stop)])
     }
     private func trainStep(_ now: Double) {
         guard var t = trainer else { return }
@@ -637,55 +415,62 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSSound(named: "Tink")?.play()
         }
         if t.done { stopTraining(); return }
-        guard let view = trainPanel?.contentView else { return }
-        let poses = ["Lean toward the screen", "Round your back", "Slide down in the chair", "Push your head forward", "Slump the way you usually do"]
-        let pose = t.wantsUpright ? "Sit upright the way you want to" : poses[(t.round - 1) % poses.count]
-        let state = current(1) == nil ? "I can't see your face"
-                  : t.needsDifference ? "too close to the last pose, change more"
-                  : t.reading(now) ? "get into position: \(t.countdown(now))" : "hold still: \(t.countdown(now))"
-        (view.viewWithTag(1) as? NSTextField)?.stringValue = t.wantsUpright ? "Sit upright" : "Slouch"
-        (view.viewWithTag(2) as? NSTextField)?.stringValue = "\(pose)\nRound \(t.round) of \(t.rounds), \(state)"
-        view.layer?.backgroundColor = (t.wantsUpright ? NSColor(red: 0.10, green: 0.40, blue: 0.22, alpha: 0.97)
-                                                      : NSColor(red: 0.62, green: 0.30, blue: 0.05, alpha: 0.97)).cgColor
+        App.show(t, on: lesson, seen: current(1) != nil, now: now)
     }
-    private func closeIntro() { introPanel?.orderOut(nil); introPanel = nil }
+    static func show(_ t: Trainer, on lesson: LessonCard?, seen: Bool, now: Double) {
+        let poses = ["Lean toward the screen.", "Round your back.", "Slide down in the chair.", "Push your head forward.", "Slump the way you usually do."]
+        lesson?.update(caption: "Round \(t.round) of \(t.rounds)", title: t.wantsUpright ? "Sit upright" : "Slouch",
+                       text: (t.wantsUpright ? "The way you want to." : poses[(t.round - 1) % poses.count]) + "\n"
+                           + (!seen ? "I can\u{2019}t see your face." : t.needsDifference ? "Too close to the last pose, change more."
+                              : t.reading(now) ? "Get into position." : "Hold still."),
+                       number: t.countdown(now), left: t.left(now), round: t.round, color: t.wantsUpright ? Style.green : Style.orange)
+    }
     private func stopTraining() {
         trainer = nil
-        closeIntro()
-        trainPanel?.orderOut(nil)
-        trainPanel = nil
+        introOpen = false
+        guard let card = lesson else { return }
+        card.panel.orderOut(nil)
+        liveView.removeFromSuperview()
+        camera.showPreview(false)
+        lesson = nil
     }
 
     // MARK: menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        func add(_ title: String, _ sel: Selector?, on: Bool = false) {
+        func add(_ title: String, _ sel: Selector?, on: Bool = false, to target: NSMenu? = nil) {
             let i = NSMenuItem(title: title, action: sel, keyEquivalent: "")
             i.target = self
             i.state = on ? .on : .off
-            menu.addItem(i)
+            (target ?? menu).addItem(i)
         }
         add(status, nil)
-        add("Learned: \(learner.upright.count) upright, \(learner.slouched.count) slouched", nil)
         menu.addItem(.separator())
         if blocked { add("Allow the camera in System Settings", #selector(openSettings)) }
         else {
-            if running, !busy, current(6) != nil { add("Ask me now", #selector(askNow)) }
-            if running, !busy, trainer == nil, introPanel == nil { add("Train: 10 upright, 10 slouched", #selector(startTraining)) }
             add(paused ? "Resume" : "Pause (camera off)", #selector(togglePause))
+            if running, !busy, current(6) != nil { add("Correct it", #selector(askNow)) }
+            if running, !busy, lesson == nil { add("Train again", #selector(startTraining)) }
         }
+        add("Live view", #selector(toggleLive), on: liveOn)
+        let settings = NSMenu()
         let box = SensitivitySlider(sensitivity, color: .labelColor, size: 12, width: 110) { self.sensitivity = $0 }
         box.edgeInsets = NSEdgeInsets(top: 4, left: 14, bottom: 6, right: 14)
         box.frame.size = box.fittingSize
         let sliderItem = NSMenuItem()
         sliderItem.view = box
-        menu.addItem(sliderItem)
-        add("Stay on during calls (tiny popup)", #selector(toggleCalls), on: duringCalls)
-        add("Tiny popup during videos", #selector(toggleTiny), on: tiny == true)
-        add("Live view", #selector(toggleLive), on: liveOn)
-        add("Open at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
-        add("Forget everything learned", #selector(forget))
+        settings.addItem(sliderItem)
+        settings.addItem(.separator())
+        add("Stay on during calls (tiny popup)", #selector(toggleCalls), on: duringCalls, to: settings)
+        add("Tiny popup during videos", #selector(toggleTiny), on: tiny, to: settings)
+        add("Open at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled, to: settings)
+        settings.addItem(.separator())
+        add("Learned: \(learner.upright.count) upright, \(learner.slouched.count) slouched", nil, to: settings)
+        add("Forget everything learned", #selector(forget), to: settings)
+        let settingsItem = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
+        settingsItem.submenu = settings
+        menu.addItem(settingsItem)
         menu.addItem(.separator())
         add("Buy me a coffee ☕", #selector(openCoffee))
         let quit = NSMenuItem(title: "Quit Sit Upright", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -693,7 +478,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func askNow() { ask() }
     @objc private func toggleCalls() { duringCalls.toggle(); showNag(false); refresh() }
-    @objc private func toggleTiny() { tiny = tiny != true; showNag(false); refresh() }
+    @objc private func toggleTiny() { tiny.toggle(); showNag(false); refresh() }
     @objc private func togglePause() { paused.toggle(); refresh() }
     /// Opens Stripe's payment page in the browser. The app itself connects to nothing.
     @objc private func openCoffee() {
@@ -727,10 +512,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 if let i = CommandLine.arguments.firstIndex(of: "--render"), CommandLine.arguments.count > i + 1 {
-    // Draws both panels to PNG files and exits. No camera.
+    // Draws the panels to PNG files and exits. No camera.
+    Style.flat = true
+    func lesson(_ step: Int) -> NSPanel {
+        var t = Trainer(now: 0, first: true)
+        while t.step < step { _ = t.update(Posture(y: t.wantsUpright ? 0.6 : 0.4, h: 0.3, roll: 0), now: Double(t.step + 1) * 20) }
+        let card = LessonCard.training(live: LiveView(session: nil), rounds: 5, stop: {})
+        App.show(t, on: card, seen: true, now: Double(step) * 20 + 8.5)
+        return card.panel
+    }
     for (name, panel) in [("popup", App.nag(close: {}, wrong: {})), ("question", App.question(yes: {}, now: {}, skip: {})),
-                          ("training", App.training {}), ("intro", App.intro(2, changed: { _ in }, start: {}, later: {})),
-                          ("choice", App.choice { _ in }), ("tiny", App.tinyNag {})] {
+                          ("training", lesson(2)), ("training-slouch", lesson(3)),
+                          ("intro", LessonCard.intro(live: LiveView(session: nil), sensitivity: 2, changed: { _ in }, start: {}, later: {}).panel),
+                          ("tiny", pill("Sit upright", tint: App.red, click: {}))] {
         let v = panel.contentView!
         v.layoutSubtreeIfNeeded()
         let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
