@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-30, v1.8
+- New icon: a bust with an arrow going up. The detection corners looked like surveillance.
+
 ## 2026-11-30, v1.7
 - Launch option for demos: `open -a "Sit Upright" --args -liveOnTop YES` keeps the live view above full-screen apps. Off by default.
 
