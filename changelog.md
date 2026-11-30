@@ -1,7 +1,7 @@
 # Changelog
 
 ## 2026-11-30, v2.4
-- Reported: WhatsApp Web calls drop while the app runs (Chrome, AirPods Pro, tiny popup on). Cause not proven. Around those calls the app changed the camera frame rate and polled every audio device each 2 s.
+- Reported: WhatsApp Web calls drop while the app runs (Chrome, AirPods Pro, tiny popup on). Not caused by the app: a call with the app quit dropped too, after 15 s. The changes below are kept, they make the app lighter around calls. Call detection checked on a real WhatsApp Web call: camera off within about 1 s.
 - Calls: camera always off. Tiny popup is for videos only.
 - Calls and videos are now read from the power assertion list only (audio-in, audio-out). No CoreAudio calls.
 - The camera frame rate is set once, when the camera starts. Connecting headphones no longer restarts the camera.
