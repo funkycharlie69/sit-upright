@@ -1,76 +1,58 @@
-import AppKit
-import CoreAudio
+import Foundation
 import IOKit.pwr_mgt
 
-/// Is this Mac in a call or playing a video? Reads two lists macOS keeps, without any permission:
-/// which apps use the microphone or play sound, and which apps keep the screen on.
-/// It never opens the microphone, and never sees what is said or played.
+/// Is this Mac in a call or playing a video? Reads one list macOS keeps, without any permission: what keeps
+/// the Mac awake. It names the apps using a microphone, playing sound, or keeping the screen on.
+/// It never talks to a microphone, a speaker or the audio system, so it cannot disturb a call.
 enum Activity {
     case call(String), video(String)
 
-    struct Audio { var app: String, name: String, input: Bool, output: Bool }
+    /// path: where the app is on disk.
+    struct Audio { var path: String, input: Bool, output: Bool }
     struct Awake { var app: String, reason: String }
 
-    /// Use the microphone without being a call: dictation and Siri.
-    static let dictation = ["com.apple.CoreSpeech", "com.apple.assistantd", "com.apple.Siri", "com.apple.inputmethod",
-                            "com.electron.wispr-flow", "com.superduper.superwhisper"]
+    /// Use the microphone without being a call: dictation and Siri. Found in the app's path.
+    static let dictation = ["corespeechd", "assistantd", "Siri", "DictationIM", "Wispr Flow", "superwhisper"]
     /// Keep the screen on without playing anything.
-    static let keepAwake = ["caffeinate", "powerd", "Amphetamine", "KeepingYouAwake", "Caffeine", "Lungo", "Theine"]
+    static let keepAwake = ["caffeinate", "powerd", "coreaudiod", "Amphetamine", "KeepingYouAwake", "Caffeine", "Lungo", "Theine"]
 
-    static func detect(audio: [Audio], awake: [Awake]) -> Activity? {
-        if let a = audio.first(where: { a in a.input && !dictation.contains { a.app.hasPrefix($0) } }) { return .call(a.name) }
+    /// inCall: a call was on a moment ago. Muting can release the microphone, so sound plus a screen kept on still counts.
+    static func detect(audio: [Audio], awake: [Awake], inCall: Bool = false) -> Activity? {
+        if let a = audio.first(where: { a in a.input && !dictation.contains { a.path.contains($0) } }) { return .call(name(a.path)) }
+        let sound = audio.first(where: \.output), screen = awake.filter { !keepAwake.contains($0.app) }
+        guard let sound else { return nil }
+        if inCall, !screen.isEmpty { return .call(name(sound.path)) }
         // Music plays without keeping the screen on, and a page can keep the screen on without playing
         // anything ("Blink Wake Lock" in Chrome), so a video needs both.
-        guard audio.contains(where: \.output),
-              let v = awake.first(where: { !keepAwake.contains($0.app) && $0.reason != "Blink Wake Lock" }) else { return nil }
+        guard let v = screen.first(where: { $0.reason != "Blink Wake Lock" }) else { return nil }
         return .video(v.app)
     }
-    static func now() -> Activity? { detect(audio: readAudio(), awake: readAwake()) }
-
-    static func readAudio() -> [Audio] {
-        func ids(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
-            var a = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-                                               mElement: kAudioObjectPropertyElementMain)
-            let system = AudioObjectID(kAudioObjectSystemObject), one = MemoryLayout<AudioObjectID>.size
-            var size: UInt32 = 0
-            guard AudioObjectGetPropertyDataSize(system, &a, 0, nil, &size) == noErr, size > 0 else { return [] }
-            var found = [AudioObjectID](repeating: 0, count: Int(size) / one)
-            guard AudioObjectGetPropertyData(system, &a, 0, nil, &size, &found) == noErr else { return [] }
-            return Array(found.prefix(Int(size) / one))
-        }
-        func get<T>(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ start: T) -> T {
-            var a = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-                                               mElement: kAudioObjectPropertyElementMain)
-            var value = start, size = UInt32(MemoryLayout<T>.size)
-            return withUnsafeMutablePointer(to: &value) {
-                AudioObjectGetPropertyData(id, &a, 0, nil, &size, $0) == noErr ? $0.pointee : start
-            }
-        }
-        // Asking about every app is slow, so first: is any microphone or speaker on at all?
-        guard ids(kAudioHardwarePropertyDevices).contains(where: {
-            get($0, kAudioDevicePropertyDeviceIsRunningSomewhere, UInt32(0)) != 0
-        }) else { return [] }
-        let me = ProcessInfo.processInfo.processIdentifier
-        return ids(kAudioHardwarePropertyProcessObjectList).compactMap { id in
-            let input = get(id, kAudioProcessPropertyIsRunningInput, UInt32(0)) != 0
-            let output = get(id, kAudioProcessPropertyIsRunningOutput, UInt32(0)) != 0
-            guard input || output else { return nil }
-            let pid = get(id, kAudioProcessPropertyPID, pid_t(0))
-            guard pid != me else { return nil }
-            let bundle = get(id, kAudioProcessPropertyBundleID, "" as CFString) as String
-            let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? bundle
-            return Audio(app: bundle, name: name.components(separatedBy: " Helper")[0], input: input, output: output)
-        }
+    /// "/Applications/Google Chrome.app/Contents/.../Google Chrome Helper" -> "Google Chrome"
+    static func name(_ path: String) -> String {
+        let parts = path.split(separator: "/")
+        guard let app = parts.first(where: { $0.hasSuffix(".app") }) else { return parts.last.map(String.init) ?? "" }
+        return String(app.dropLast(4))
     }
-    static func readAwake() -> [Awake] {
+    static func now(inCall: Bool) -> Activity? {
         var found: Unmanaged<CFDictionary>?
         guard IOPMCopyAssertionsByProcess(&found) == kIOReturnSuccess,
-              let all = found?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return [] }
-        return all.sorted { $0.key.intValue < $1.key.intValue }.flatMap(\.value).compactMap {
-            let type = $0["AssertType"] as? String ?? ""
-            guard type == "NoDisplaySleepAssertion" || type == "PreventUserIdleDisplaySleep" else { return nil }
-            return Awake(app: $0["Process Name"] as? String ?? "an app", reason: $0["AssertName"] as? String ?? "")
+              let all = found?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return nil }
+        let list = all.sorted { $0.key.intValue < $1.key.intValue }.flatMap { p in p.value.map { (p.key.int32Value, $0) } }
+        let audio = list.compactMap { pid, a -> Audio? in
+            let used = a["ResourcesUsed"] as? [String] ?? []
+            guard used.contains("audio-in") || used.contains("audio-out") else { return nil }
+            let user = (a["AssertionOnBehalfOfPID"] as? NSNumber)?.int32Value ?? pid
+            guard user != getpid() else { return nil }
+            var path = [CChar](repeating: 0, count: 4096)
+            proc_pidpath(user, &path, UInt32(path.count))
+            return Audio(path: String(cString: path), input: used.contains("audio-in"), output: used.contains("audio-out"))
         }
+        let awake = list.compactMap { _, a -> Awake? in
+            let type = a["AssertType"] as? String ?? ""
+            guard type == "NoDisplaySleepAssertion" || type == "PreventUserIdleDisplaySleep" else { return nil }
+            return Awake(app: a["Process Name"] as? String ?? "an app", reason: a["AssertName"] as? String ?? "")
+        }
+        return detect(audio: audio, awake: awake, inCall: inCall)
     }
 
     var label: String {
@@ -83,18 +65,20 @@ enum Activity {
 
 /// Goes quiet at once, comes back after 5 seconds without a call or a video.
 struct Quiet {
-    private(set) var label: String?, lasted = 0.0
+    private(set) var label: String?, call = false, lasted = 0.0
     private var since = 0.0, lastSeen = 0.0
-    /// Returns true when it starts or ends.
-    mutating func update(_ seen: String?, now: Double) -> Bool {
-        let was = label != nil
+    /// Returns true when it starts or ends, or when a video becomes a call. A call stays one until quiet ends.
+    mutating func update(_ seen: Activity?, now: Double) -> Bool {
+        let was = label != nil, wasCall = call
         if let seen {
             if !was { since = now }
-            label = seen; lastSeen = now
+            if case .call = seen { call = true; label = seen.label } else if !call { label = seen.label }
+            lastSeen = now
         } else if was, now - lastSeen >= 5 {
             label = nil
+            call = false
             lasted = lastSeen - since
         }
-        return was != (label != nil)
+        return was != (label != nil) || wasCall != call
     }
 }

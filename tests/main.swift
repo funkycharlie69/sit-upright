@@ -101,26 +101,31 @@ check(fr.update(low, now: 24.9) == nil, "first start: next pose waits 11 s")
 check(fr.rounds == 5 && Trainer(now: 0).rounds == 10, "first start: 5 rounds, menu: 10")
 
 // Calls and videos
-func audio(_ app: String, mic: Bool) -> Activity.Audio { .init(app: app, name: app, input: mic, output: !mic) }
-func seen(_ a: [Activity.Audio], _ w: [(String, String)] = []) -> String? {
-    Activity.detect(audio: a, awake: w.map { .init(app: $0.0, reason: $0.1) })?.label
+let chrome = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"
+func audio(_ path: String, mic: Bool) -> Activity.Audio { .init(path: path, input: mic, output: !mic) }
+func seen(_ a: [Activity.Audio], _ w: [(String, String)] = [], inCall: Bool = false) -> String? {
+    Activity.detect(audio: a, awake: w.map { .init(app: $0.0, reason: $0.1) }, inCall: inCall)?.label
 }
-check(seen([audio("us.zoom.xos", mic: true)]) == "call in us.zoom.xos", "microphone in use is a call")
-check(seen([audio("com.electron.wispr-flow.helper", mic: true)]) == nil, "dictation is not a call")
-check(seen([audio("com.apple.CoreSpeech", mic: true)]) == nil, "Siri listening is not a call")
-check(seen([audio("chrome", mic: false)], [("Google Chrome", "Video Wake Lock")]) == "video in Google Chrome", "video in Chrome")
-check(seen([audio("firefox", mic: false)], [("firefox", "video-playing")]) == "video in firefox", "video in Firefox")
-check(seen([audio("spotify", mic: false)]) == nil, "music is not a video")
-check(seen([audio("spotify", mic: false)], [("Google Chrome", "Blink Wake Lock")]) == nil, "music + a page keeping the screen on")
-check(seen([audio("spotify", mic: false)], [("caffeinate", "x"), ("Amphetamine", "x")]) == nil, "music + a keep-awake tool")
+check(seen([audio(chrome, mic: true)]) == "call in Google Chrome", "microphone in use is a call (WhatsApp Web in Chrome)")
+check(seen([audio("/Applications/Wispr Flow.app/Contents/MacOS/Wispr Flow", mic: true)]) == nil, "dictation is not a call")
+check(seen([audio("/System/Library/CoreServices/corespeechd", mic: true)]) == nil, "Siri listening is not a call")
+check(seen([audio(chrome, mic: false)], [("Google Chrome", "Blink Wake Lock")], inCall: true) == "call in Google Chrome", "muted call is still a call")
+check(seen([audio(chrome, mic: false)], inCall: true) == nil, "call over, sound left: not a call")
+check(seen([audio(chrome, mic: false)], [("Google Chrome", "Video Wake Lock")]) == "video in Google Chrome", "video in Chrome")
+check(seen([audio("/x/firefox", mic: false)], [("firefox", "video-playing")]) == "video in firefox", "video in Firefox")
+check(seen([audio("/x/spotify", mic: false)]) == nil, "music is not a video")
+check(seen([audio("/x/spotify", mic: false)], [("Google Chrome", "Blink Wake Lock")]) == nil, "music + a page keeping the screen on")
+check(seen([audio("/x/spotify", mic: false)], [("caffeinate", "x"), ("Amphetamine", "x")]) == nil, "music + a keep-awake tool")
 check(seen([], [("VLC", "VLC media playback")]) == nil, "no sound, no video")
 check(seen([]) == nil, "nothing on")
 var q = Quiet()
 check(!q.update(nil, now: 0) && q.label == nil, "quiet: off at first")
-check(q.update("call", now: 1) && q.label == "call", "quiet: starts at once")
-check(!q.update(nil, now: 3) && q.label != nil, "quiet: a 2 s gap changes nothing")
-check(!q.update("call", now: 4) && !q.update(nil, now: 8.9), "quiet: gap counted from the last sighting")
-check(q.update(nil, now: 9) && q.label == nil && q.lasted == 3, "quiet: ends 5 s later, and knows how long it lasted")
+check(q.update(.video("VLC"), now: 1) && !q.call, "quiet: starts at once")
+check(q.update(.call("Zoom"), now: 2) && q.call && q.label == "call in Zoom", "quiet: a call during a video counts at once")
+check(!q.update(.video("VLC"), now: 3) && q.call, "quiet: stays a call")
+check(!q.update(nil, now: 5) && q.label != nil, "quiet: a 2 s gap changes nothing")
+check(!q.update(nil, now: 7.9), "quiet: gap counted from the last sighting")
+check(q.update(nil, now: 8) && q.label == nil && !q.call && q.lasted == 2, "quiet: ends 5 s later, and knows how long it lasted")
 
 let vga = CGSize(width: 240, height: 180)
 check(mirrored(CGPoint(x: 0.25, y: 0.5), aspect: 4 / 3, in: vga) == CGPoint(x: 180, y: 90), "live view is mirrored")

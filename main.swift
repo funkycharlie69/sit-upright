@@ -11,7 +11,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "camera")
     private var device: AVCaptureDevice?
-    private var lastFrame = 0.0, interval = 2.0, wanted = false, landmarks = false, shared = false
+    private var lastFrame = 0.0, interval = 2.0, wanted = false, landmarks = false
     /// Attached once, before the camera first starts: attaching or detaching it while the camera starts
     /// on its own queue crashes AVFoundation. Hidden means disabled, on that queue.
     weak var preview: AVCaptureVideoPreviewLayer?
@@ -30,17 +30,15 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     func set(interval: Double, landmarks: Bool) {
         queue.async { self.interval = interval; self.landmarks = landmarks }
     }
-    /// shared: a call may be using the camera too, so leave its speed alone.
-    func start(shared: Bool) {
+    func start() {
         queue.async {
             self.wanted = true
-            self.shared = shared
             if self.session.inputs.isEmpty { self.configure() }
             self.applyPreview()
             if !self.session.inputs.isEmpty, !self.session.isRunning {
                 self.session.startRunning()
                 self.slowDown()
-            } else if self.session.isRunning { self.slowDown() }
+            }
         }
     }
     func stop() { queue.async { self.wanted = false; self.session.stopRunning() } }
@@ -51,7 +49,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             self.session.stopRunning()
             self.session.inputs.forEach(self.session.removeInput)
             self.session.outputs.forEach(self.session.removeOutput)
-            self.start(shared: self.shared)
+            self.start()
         }
     }
     private func configure() {
@@ -73,13 +71,6 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     /// Starting the session can reset the frame rate, so this runs after it.
     private func slowDown() {
         guard let device else { return }
-        if shared {
-            guard (try? device.lockForConfiguration()) != nil else { return }
-            device.activeVideoMinFrameDuration = .invalid   // back to the camera's own speed
-            device.activeVideoMaxFrameDuration = .invalid
-            device.unlockForConfiguration()
-            return
-        }
         // Slowest rate the camera supports, but not below 4 fps.
         if let range = device.activeFormat.videoSupportedFrameRateRanges.min(by: { $0.minFrameRate < $1.minFrameRate }),
            (try? device.lockForConfiguration()) != nil {
@@ -302,7 +293,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UserDefaults.standard.register(defaults: ["autoPause": true])
         return UserDefaults.standard.bool(forKey: "autoPause")
     }()
-    /// During calls and videos: nil = never chosen (camera off), false = camera off, true = tiny popup.
+    /// During videos (calls: always off): nil = never chosen (camera off), false = camera off, true = tiny popup.
     private var tiny: Bool? {
         get { UserDefaults.standard.object(forKey: "tinyPopup") as? Bool }
         set { UserDefaults.standard.set(newValue, forKey: "tinyPopup") }
@@ -332,8 +323,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         on(ws, NSWorkspace.screensDidWakeNotification.rawValue) { self.asleep = false; self.refresh() }
         on(dn, "com.apple.screenIsLocked") { self.locked = true; self.refresh() }
         on(dn, "com.apple.screenIsUnlocked") { self.locked = false; self.refresh() }
-        on(.default, AVCaptureDevice.wasConnectedNotification.rawValue) { self.camera.reload() }
-        on(.default, AVCaptureDevice.wasDisconnectedNotification.rawValue) { self.camera.reload() }
+        // Cameras only: headphones and microphones send these too.
+        for n in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
+            NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) {
+                if ($0.object as? AVCaptureDevice)?.hasMediaType(.video) == true { self.camera.reload() }
+            }
+        }
         on(.default, AVCaptureSession.runtimeErrorNotification.rawValue) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.camera.reload() }
         }
@@ -346,20 +341,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var busy: Bool { quiet.label != nil }
-    private var running: Bool { !paused && !locked && !asleep && !blocked && !(busy && tiny != true) }
+    private var running: Bool { !paused && !locked && !asleep && !blocked && !(busy && (quiet.call || tiny != true)) }
 
     /// Calls and videos. Off the main thread, in case the audio system is slow to answer.
     private func lookAround() {
         guard autoPause, !detecting, uptime() - lookedAt >= 1.8 else { return }   // every other tick
         lookedAt = uptime()
         detecting = true
+        let inCall = quiet.call
         detector.async {
-            let label = Activity.now()?.label
+            let seen = Activity.now(inCall: inCall)
             DispatchQueue.main.async {
                 self.detecting = false
                 let now = uptime()
-                guard self.quiet.update(label, now: now) else { return }
-                if self.busy { self.goQuiet() } else if self.quiet.lasted >= 60 { self.offerChoice(now) }
+                let wasCall = self.quiet.call
+                guard self.quiet.update(seen, now: now) else { return }
+                if self.busy { self.goQuiet() } else if self.quiet.lasted >= 60, !wasCall { self.offerChoice(now) }
                 self.refresh()
             }
         }
@@ -371,7 +368,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closeChoice()
         showNag(false)
     }
-    /// After the first call or video, once: what to do next time. Until then, camera off.
+    /// After the first video, once: what to do next time. Until then, camera off.
     private func offerChoice(_ now: Double) {
         guard tiny == nil, !paused, !locked, !asleep, !blocked, choicePanel == nil else { return }
         choiceUntil = now + 60
@@ -380,14 +377,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private func closeChoice() { choicePanel?.orderOut(nil); choicePanel = nil }
     static func choice(_ done: @escaping (Bool) -> Void) -> NSPanel {
-        makePanel("I paused during that", "Next call or video: stay off, or show a tiny popup when you slouch?\nOthers could see the tiny popup if you share your whole screen.",
+        makePanel("I paused during that", "Next video: stay off, or show a tiny popup when you slouch?\nDuring calls the app is always off.",
                   color: NSColor(red: 0.10, green: 0.22, blue: 0.42, alpha: 0.97), scale: 0.45,
                   buttons: [BigButton("Stay off", primary: true, action: { done(false) }),
                             BigButton("Tiny popup", primary: false, action: { done(true) })])
     }
     private func refresh() {
         recent = []
-        if running { camera.start(shared: busy) } else { camera.stop() }
+        if running { camera.start() } else { camera.stop() }
         tick()
     }
     private func saw(_ s: Sighting?, aspect: CGFloat) {
@@ -438,7 +435,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if blocked { setStatus("Camera blocked", "video.slash") }
         else if paused { setStatus("Paused", "pause.circle") }
-        else if busy, tiny != true { setStatus("Paused: \(quiet.label!)", "pause.circle") }
+        else if busy, quiet.call || tiny != true { setStatus("Paused: \(quiet.label!)", "pause.circle") }
         else if posture == nil { setStatus("Can't see you", "person.slash") }
         else if slouching == nil { setStatus("Not trained yet, see the menu", "questionmark.circle") }
         else if big { setStatus("Slouching", "exclamationmark.triangle.fill") }
@@ -508,7 +505,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             nagPanel?.orderFrontRegardless()
         } else if !show, let p = nagPanel { p.orderOut(nil); nagPanel = nil }
     }
-    /// Calls and videos, if chosen. Asks macOS to keep it out of recordings; sharing one window or one app
+    /// Videos only, if chosen. Asks macOS to keep it out of recordings; sharing one window or one app
     /// leaves it out, sharing the whole screen can show it.
     static func tinyNag(close: @escaping () -> Void) -> NSPanel {
         let panel = makePanel("Sit upright", "", color: NSColor(red: 0.75, green: 0.13, blue: 0.13, alpha: 0.96), scale: 0,
@@ -639,7 +636,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if running, !busy, trainer == nil, introPanel == nil { add("Train: 10 upright, 10 slouched", #selector(startTraining)) }
             add(paused ? "Resume" : "Pause (camera off)", #selector(togglePause))
         }
-        add("Tiny popup during calls and videos", #selector(toggleTiny), on: tiny == true)
+        add("Tiny popup during videos", #selector(toggleTiny), on: tiny == true)
         add("Live view", #selector(toggleLive), on: liveOn)
         add("Open at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         add("Forget everything learned", #selector(forget))

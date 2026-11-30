@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30, v2.4
+- Reported: WhatsApp Web calls drop while the app runs (Chrome, AirPods Pro, tiny popup on). Cause not proven. Around those calls the app changed the camera frame rate and polled every audio device each 2 s.
+- Calls: camera always off. Tiny popup is for videos only.
+- Calls and videos are now read from the power assertion list only (audio-in, audio-out). No CoreAudio calls.
+- The camera frame rate is set once, when the camera starts. Connecting headphones no longer restarts the camera.
+- A muted call still counts while sound plays and an app keeps the screen on.
+
 ## 2026-11-30, v2.3
 - "Buy me a coffee ☕" in the menu and README: Stripe payment link, amount chosen by the person (5 € suggested, no minimum set). Opens in the browser only on click; no network code added to the app.
 - Measured again, macOS video effects off, M1 Pro, three 20 s samples each: live view off 6.6 to 7.0% of one core, 199 MB; live view on 24.4 to 26.6%, 214 MB. Effects on, earlier the same day: about 37% and 43%.
