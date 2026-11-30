@@ -64,6 +64,7 @@ struct Sighting {
     var shoulders: [CGPoint]   // two, or none
     var points: [CGPoint]      // facial landmarks, only for the live view
     var silhouette: Silhouette?
+    var hands: [CGPoint] = []  // joints
 
     static func detect(_ handler: VNImageRequestHandler, landmarks: Bool = false) -> Sighting? {
         let faces = VNDetectFaceRectanglesRequest()
@@ -85,7 +86,9 @@ struct Sighting {
         }
         var posture = Posture(y: box.midY, h: box.height, roll: face.roll.map(\.doubleValue).flatMap { $0.isFinite ? $0 : nil } ?? 0)
         let silhouette = outline(handler)
-        let shoulders = silhouette.map { s in
+        let hands = findHands(handler)
+        // A raised arm looks like a raised shoulder in the outline: judge by the head only.
+        let shoulders = handsRaised(hands, face: box) ? [] : silhouette.map { s in
             Self.shoulders(width: s.width, height: s.height, face: box) { s.bytes[$1 * s.width + $0] > 127 }
         } ?? []
         if shoulders.count == 2 {
@@ -93,7 +96,20 @@ struct Sighting {
             posture.neck = (posture.y - (l + r) / 2) / posture.h
             posture.tilt = (l - r) / posture.h
         }
-        return Sighting(posture: posture, box: box, shoulders: shoulders, points: points, silhouette: silhouette)
+        return Sighting(posture: posture, box: box, shoulders: shoulders, points: points, silhouette: silhouette, hands: hands)
+    }
+
+    private static func findHands(_ handler: VNImageRequestHandler) -> [CGPoint] {
+        let request = VNDetectHumanHandPoseRequest()
+        request.maximumHandCount = 2
+        guard (try? handler.perform([request])) != nil else { return [] }
+        return (request.results ?? []).flatMap { hand in
+            ((try? hand.recognizedPoints(.all)) ?? [:]).values.filter { $0.confidence > 0.1 }.map(\.location)
+        }
+    }
+    /// Shoulders sit about one face height below the face centre. Any hand above that counts.
+    static func handsRaised(_ hands: [CGPoint], face: CGRect) -> Bool {
+        hands.contains { $0.y > face.midY - 1.1 * face.height }
     }
 
     private static func outline(_ handler: VNImageRequestHandler) -> Silhouette? {

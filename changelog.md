@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30, v1.4
+- Fixed: hands on the face turned the verdict red. A forearm in the outline was read as a raised shoulder. Vision hand detection (up to 2 hands) now runs on each frame; with a hand above shoulder level, shoulders are ignored and only head height, size and tilt count.
+- Live view: hand joints in blue.
+- Measured on 29 public photos with a detected face, reframed like a webcam, mostly hand on face: shoulders measured in 12 before, 1 after (that one has no detected hand).
+- Cost with the view visible: about 20% of one core, 217 MB. View off: not measured again.
+
 ## 2026-11-30, v1.3
 - Universal build (Apple Silicon and Intel), macOS 15 and later. Before, the binary required macOS 27.2 on Apple Silicon while Info.plist said 14.0.
 - build.sh also makes build/Sit-Upright.zip for sharing (no learned data inside).

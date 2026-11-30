@@ -16,3 +16,4 @@
 - [x] Ignore NaN face boxes
 - [x] Live view: resize arrows on the edges, translucent silhouette
 - [x] Universal build, macOS 15+
+- [x] Hands on the face no longer read as shoulders

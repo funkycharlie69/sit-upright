@@ -33,10 +33,20 @@ check(body(left: 70, right: 70).map { Int(($0.y * 100).rounded(.down)) } == [29,
 check(body(left: 70, right: 80)[0].y > body(left: 70, right: 80)[1].y, "sees one shoulder higher")
 check(body(left: 10, right: 70).isEmpty, "raised hand beside the face: no shoulders")
 check(body(left: 70, right: 200).isEmpty, "shoulder out of view: no shoulders")
+func N(_ neck: Double?) -> Posture { Posture(y: 0.6, h: 0.3, roll: 0, neck: neck, tilt: neck == nil ? nil : 0) }
+let hf = CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.3)
+check(Sighting.handsRaised([CGPoint(x: 0.35, y: 0.45)], face: hf), "hand on the cheek: shoulders ignored")
+check(Sighting.handsRaised([CGPoint(x: 0.5, y: 0.33)], face: hf), "hand under the chin: shoulders ignored")
+check(!Sighting.handsRaised([CGPoint(x: 0.5, y: 0.1)], face: hf), "hands on the keyboard: shoulders still used")
+check(!Sighting.handsRaised([], face: hf), "no hands: shoulders used")
+let hip = Posture(y: 0.6, h: 0.3, roll: 0, neck: 0.4, tilt: 0)   // what a forearm used to look like
+var hl = Learner(); hl.learn(N(0.95), isUpright: true); hl.learn(Posture(y: 0.35, h: 0.38, roll: 0, neck: 0.4, tilt: 0), isUpright: false)
+check(hl.isSlouching(hip) == true, "forearm read as shoulder would be red")
+check(hl.isSlouching(N(nil)) == false, "hand up, head in place: upright")
+check(hl.isSlouching(Posture(y: 0.45, h: 0.32, roll: 0)) == true, "hand up, head down: slouching")
 let tint = Silhouette(width: 2, height: 1, bytes: [255, 0]).image(red: 1, green: 0, blue: 0, alpha: 0.4)
 let tintPx = tint.flatMap { $0.dataProvider?.data as Data? }.map { [UInt8]($0) } ?? []
 check(tintPx == [102, 0, 0, 102, 0, 0, 0, 0], "silhouette is translucent, background is clear")
-func N(_ neck: Double?) -> Posture { Posture(y: 0.6, h: 0.3, roll: 0, neck: neck, tilt: neck == nil ? nil : 0) }
 var k = Learner(); k.learn(N(nil), isUpright: true)
 check(k.isSlouching(N(0.4)) == false, "old answers without shoulders still work")
 k.learn(N(0.8), isUpright: true)
@@ -94,6 +104,7 @@ if CommandLine.arguments.count > 1, let img = NSImage(contentsOfFile: CommandLin
     let s = Sighting.detect(VNImageRequestHandler(cgImage: frame(dy: 0, zoom: 1)), landmarks: true)
     check((s?.points.count ?? 0) > 50, "photo: \(s?.points.count ?? 0) face points")
     check(s?.points.allSatisfy { s!.box.insetBy(dx: -0.1, dy: -0.1).contains($0) } ?? false, "photo: points lie on the face")
+    check(s?.hands.isEmpty ?? false, "photo: no hand invented")
     if let a, let b = see(-0.25 * a.h, 1), let c = see(0, 1.25), let d = see(-0.1 * a.h, 1) {
         var r = Learner(); r.learn(a, isUpright: true)
         check(r.isSlouching(a) == false, "photo: upright")
