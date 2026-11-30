@@ -126,7 +126,7 @@ struct Sighting {
         for row in 0..<h { bytes.append(contentsOf: UnsafeRawBufferPointer(start: base + row * stride, count: w)) }
         return Silhouette(width: w, height: h, bytes: bytes)
     }
-    /// Shoulders from the outline: Vision's body pose misses them this close to the camera.
+    /// Shoulders from the outline: Vision's body pose misses most of them on a laptop camera.
     /// Beside the face, the first row (from face height down) where the body begins. Row 0 is the top.
     /// Empty if either side is out of view or covered, for example by a raised hand.
     static func shoulders(width: Int, height: Int, face: CGRect, isBody: (Int, Int) -> Bool) -> [CGPoint] {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30, v1.5
+- New original app icon (icon.swift). The old one used an SF Symbol, which Apple's license does not allow for icons.
+- Open-source preparation: MIT license, README, docs images. launch/ and tasks/ stay out of git.
+- Cost with the live view off: about 6% of one core (M1 Pro), 183 MB.
+
 ## 2026-11-30, v1.4
 - Fixed: hands on the face turned the verdict red. A forearm in the outline was read as a raised shoulder. Vision hand detection (up to 2 hands) now runs on each frame; with a hand above shoulder level, shoulders are ignored and only head height, size and tilt count.
 - Live view: hand joints in blue.
