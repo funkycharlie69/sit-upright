@@ -32,7 +32,7 @@ Everything happens on your Mac. The app looks at the camera live, checks if you 
 Needs macOS 15 or later, on Apple Silicon or Intel.
 
 1. Download `Sit-Upright.zip` from the [releases page](https://github.com/funkycharlie69/sit-upright/releases/latest), unzip it and move the app to Applications.
-2. Open it. If macOS blocks it, go to System Settings > Privacy & Security and click Open Anyway.
+2. Open it. It's signed and notarized by Apple, so macOS only asks you to confirm.
 3. Allow the camera, then follow the 5-round training.
 
 To build it yourself you need Apple's Command Line Tools (`xcode-select --install`):

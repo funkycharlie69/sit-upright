@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ./build.sh "$@"
 APP="build/Sit Upright.app"
-codesign -dvv "$APP" 2>&1 | grep -q "Authority=Developer ID Application" || { echo "Not signed with a Developer ID, stopping"; exit 1; }
+[[ "$(codesign -dvv "$APP" 2>&1)" == *"Authority=Developer ID Application"* ]] || { echo "Not signed with a Developer ID, stopping"; exit 1; }
 xcrun notarytool submit build/Sit-Upright.zip --keychain-profile situpright --wait | tee build/notary.log
 grep -q "status: Accepted" build/notary.log || { echo "Apple refused it: xcrun notarytool log <id> --keychain-profile situpright"; exit 1; }
 xcrun stapler staple "$APP"

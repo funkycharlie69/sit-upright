@@ -1,6 +1,7 @@
 # Changelog
 
-## 2026-11-30, v3.1
+## 2026-12-01, v3.1 (GitHub release)
+- Signed with a Developer ID (team 493WVDS897, certificate valid until 2027-12-30), hardened runtime with the camera entitlement, notarized by Apple and stapled. release.sh does it all.
 - Settings > Popup after: 3, 5, 10, 20 (default), 40 seconds or 1 minute. Shorter delays look at a shorter window and analyse more often, which uses more CPU.
 
 ## 2026-11-30, v3.0
@@ -100,7 +101,7 @@
 | App | ~/Applications/Sit Upright.app |
 | Bundle ID | com.charlesmurillon.situpright-monitor |
 | Permission | Camera (listed as "Sit Upright") |
-| Signature | ad-hoc: macOS may ask for the camera again after a rebuild |
+| Signature | Developer ID, notarized (release.sh). build.sh without the certificate: ad-hoc |
 | Login item | none unless "Open at login" is ticked in the menu (SMAppService, no plist) |
 | Data | ~/Library/Application Support/SitUpright/learned.json |
 | Remove | quit, delete app and data, `tccutil reset Camera com.charlesmurillon.situpright-monitor` |
