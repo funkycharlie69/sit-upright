@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01, v3.3 (GitHub release)
+- The download is a disk image (Sit-Upright.dmg) with a window that shows where to drag the app. Made by dmg/make.py, signed, notarized and stapled like the app. A friend installing from the zip did not know what to do.
+- Opened from the disk image or a temporary copy, the app asks to be moved to Applications first.
+- Only one copy runs: opening a second one closes the first.
+- build.sh and release.sh install in /Applications (was ~/Applications).
+
 ## 2026-12-01, v3.2 (GitHub release)
 - Menu: "Check for updates (you have 3.2)" opens the latest GitHub release in the browser. No network code in the app.
 
@@ -101,7 +107,7 @@
 ### macOS entries
 | What | Value |
 |---|---|
-| App | ~/Applications/Sit Upright.app |
+| App | /Applications/Sit Upright.app |
 | Bundle ID | com.charlesmurillon.situpright-monitor |
 | Permission | Camera (listed as "Sit Upright") |
 | Signature | Developer ID, notarized (release.sh). build.sh without the certificate: ad-hoc |

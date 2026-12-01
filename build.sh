@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests, then builds ~/Applications/Sit Upright.app and build/Sit-Upright.zip (to share)
+# Tests, then builds /Applications/Sit Upright.app and build/Sit-Upright.zip
 # Universal: Apple Silicon and Intel, macOS 15 and later
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -30,8 +30,8 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleExecutable</key><string>SitUpright</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.2</string>
-<key>CFBundleVersion</key><string>20</string>
+<key>CFBundleShortVersionString</key><string>3.3</string>
+<key>CFBundleVersion</key><string>21</string>
 <key>LSMinimumSystemVersion</key><string>$MIN</string>
 <key>LSUIElement</key><true/>
 <key>NSCameraUsageDescription</key><string>Sit Upright looks at your posture live, on this Mac only. No photo or video is saved or sent. Nobody else can see you.</string>
@@ -43,7 +43,6 @@ if [ -n "$ID" ]; then codesign -s "$ID" --force --options runtime --timestamp --
 else codesign -s - --force --deep "$APP"; fi
 rm -f build/Sit-Upright.zip
 ditto -c -k --keepParent "$APP" build/Sit-Upright.zip
-mkdir -p ~/Applications
-rm -rf ~/Applications/"Sit Upright.app"
-cp -R "$APP" ~/Applications/
-echo "Installed: ~/Applications/Sit Upright.app"
+rm -rf /Applications/"Sit Upright.app"
+cp -R "$APP" /Applications/
+echo "Installed: /Applications/Sit Upright.app"

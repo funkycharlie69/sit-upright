@@ -2,6 +2,8 @@
 
 A free Mac app that opens a big red popup when you slouch, and closes it when you sit up. It runs only on your Mac: no video is saved or sent.
 
+**[Download for Mac](https://github.com/funkycharlie69/sit-upright/releases/latest/download/Sit-Upright.dmg)** (macOS 15 or later). Open the file, drag Sit Upright into Applications, then open it from there.
+
 I used it for half a day and my back muscles are already feeling the work. I was a professional sloucher 🫠
 
 ![The same person upright in green and slouching in red](docs/hero.jpg)
@@ -32,8 +34,8 @@ Everything happens on your Mac. The app looks at the camera live, checks if you 
 
 Needs macOS 15 or later, on Apple Silicon or Intel.
 
-1. Download `Sit-Upright.zip` from the [releases page](https://github.com/funkycharlie69/sit-upright/releases/latest), unzip it and move the app to Applications.
-2. Open it. It's signed and notarized by Apple, so macOS only asks you to confirm.
+1. [Download Sit-Upright.dmg](https://github.com/funkycharlie69/sit-upright/releases/latest/download/Sit-Upright.dmg), open it and drag Sit Upright into Applications.
+2. Open it from Applications. It's signed and notarized by Apple, so macOS only asks you to confirm. Its icon appears in the menu bar, at the top of your screen.
 3. Allow the camera, then follow the 5-round training.
 
 To build it yourself you need Apple's Command Line Tools (`xcode-select --install`):
@@ -42,7 +44,7 @@ To build it yourself you need Apple's Command Line Tools (`xcode-select --instal
 ./build.sh
 ```
 
-This runs the tests, builds the universal app and installs it in `~/Applications`.
+This runs the tests, builds the universal app and installs it in `/Applications`.
 
 ## How it decides
 
@@ -51,7 +53,7 @@ This runs the tests, builds the universal app and installs it in `~/Applications
 3. A raised hand means shoulders are ignored for that frame, because a forearm looks like a raised shoulder.
 4. The posture is compared with your examples. It is a slouch if the nearest example is a slouched one, or if your head is clearly lower, closer or shorter-necked than every upright example. The popup needs your head to be about twice that far from every upright example; the slider goes from once to three times.
 
-The logic is in `Posture.swift`, call and video detection in `Activity.swift`, the screens in `UI.swift`, the app in `main.swift`: 1336 lines, no dependencies.
+The logic is in `Posture.swift`, call and video detection in `Activity.swift`, the screens in `UI.swift`, the app in `main.swift`: 1353 lines, no dependencies.
 
 ## Limits
 

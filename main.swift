@@ -148,6 +148,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let saved = try? JSONDecoder().decode(Learner.self, from: data) { learner = saved }
             else { try? FileManager.default.moveItem(at: file, to: file.appendingPathExtension("bad-\(Int(Date().timeIntervalSince1970))")) }
         }
+        askToMove()
+        // Only one copy at a time: the one just opened stays, so updating works while the old one runs.
+        for other in NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        where other.processIdentifier != getpid() { other.terminate() }
         nagger.sensitivity = sensitivity
         nagger.delay = delay
         item.menu = NSMenu()
@@ -177,6 +181,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AVCaptureDevice.requestAccess(for: .video) { ok in
             DispatchQueue.main.async { self.blocked = !ok; self.refresh() }
         }
+    }
+
+    /// Opened from the download window, or somewhere macOS runs a temporary copy: updates and "Open at login" would not work.
+    private func askToMove() {
+        let path = Bundle.main.bundlePath
+        guard path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/") else { return }
+        let a = NSAlert()
+        a.messageText = "Move Sit Upright to Applications first"
+        a.informativeText = "Drag it into the Applications folder, then open it from there."
+        a.addButton(withTitle: "Quit")
+        a.addButton(withTitle: "Use it anyway")
+        NSApp.activate(ignoringOtherApps: true)
+        if a.runModal() == .alertFirstButtonReturn { exit(0) }
     }
 
     private var busy: Bool { quiet.label != nil }
