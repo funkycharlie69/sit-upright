@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-01, v3.2 (GitHub release)
+- Menu: "Check for updates (you have 3.2)" opens the latest GitHub release in the browser. No network code in the app.
+
 ## 2026-12-01, v3.1 (GitHub release)
 - Signed with a Developer ID (team 493WVDS897, certificate valid until 2027-12-30), hardened runtime with the camera entitlement, notarized by Apple and stapled. release.sh does it all.
 - Settings > Popup after: 3, 5, 10, 20 (default), 40 seconds or 1 minute. Shorter delays look at a shorter window and analyse more often, which uses more CPU.

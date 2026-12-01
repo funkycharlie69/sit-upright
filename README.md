@@ -18,6 +18,7 @@ Everything happens on your Mac. The app looks at the camera live, checks if you 
 - The numbers are in `~/Library/Application Support/SitUpright/learned.json`. "Forget everything learned" in the menu erases them.
 - It works with your wifi off.
 - "Buy me a coffee" in the menu opens Stripe's payment page in your browser, only when you click it. The app tells Stripe nothing about you.
+- "Check for updates" opens the latest release on GitHub in your browser, only when you click it. The menu shows the version you have. The app never checks by itself.
 
 ## What it does
 
@@ -50,7 +51,7 @@ This runs the tests, builds the universal app and installs it in `~/Applications
 3. A raised hand means shoulders are ignored for that frame, because a forearm looks like a raised shoulder.
 4. The posture is compared with your examples. It is a slouch if the nearest example is a slouched one, or if your head is clearly lower, closer or shorter-necked than every upright example. The popup needs your head to be about twice that far from every upright example; the slider goes from once to three times.
 
-The logic is in `Posture.swift`, call and video detection in `Activity.swift`, the screens in `UI.swift`, the app in `main.swift`: 1330 lines, no dependencies.
+The logic is in `Posture.swift`, call and video detection in `Activity.swift`, the screens in `UI.swift`, the app in `main.swift`: 1336 lines, no dependencies.
 
 ## Limits
 

@@ -30,8 +30,8 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleExecutable</key><string>SitUpright</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.1</string>
-<key>CFBundleVersion</key><string>19</string>
+<key>CFBundleShortVersionString</key><string>3.2</string>
+<key>CFBundleVersion</key><string>20</string>
 <key>LSMinimumSystemVersion</key><string>$MIN</string>
 <key>LSUIElement</key><true/>
 <key>NSCameraUsageDescription</key><string>Sit Upright looks at your posture live, on this Mac only. No photo or video is saved or sent. Nobody else can see you.</string>

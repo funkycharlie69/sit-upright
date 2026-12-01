@@ -485,6 +485,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsItem.submenu = settings
         menu.addItem(settingsItem)
         menu.addItem(.separator())
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        add("Check for updates (you have \(version))", #selector(openReleases))
         add("Buy me a coffee ☕", #selector(openCoffee))
         let quit = NSMenuItem(title: "Quit Sit Upright", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
@@ -494,6 +496,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleCalls() { duringCalls.toggle(); showNag(false); refresh() }
     @objc private func toggleTiny() { tiny.toggle(); showNag(false); refresh() }
     @objc private func togglePause() { paused.toggle(); refresh() }
+    /// Opens the latest release in the browser, where people compare the version. The app itself connects to nothing.
+    @objc private func openReleases() {
+        NSWorkspace.shared.open(URL(string: "https://github.com/funkycharlie69/sit-upright/releases/latest")!)
+    }
     /// Opens Stripe's payment page in the browser. The app itself connects to nothing.
     @objc private func openCoffee() {
         NSWorkspace.shared.open(URL(string: "https://buy.stripe.com/4gM28s1cVb3D8hfdBgasg0e")!)
